@@ -1,0 +1,184 @@
+#include "ActionEngine.h"
+#include "AppSettings.h"
+#include "DBusService.h"
+#include "ShelfController.h"
+#include "ShelfModel.h"
+#include "ThumbnailImageProvider.h"
+#include "TrayManager.h"
+
+#include <KAboutData>
+#include <KGlobalAccel>
+#include <KLocalizedString>
+
+#include <QAction>
+#include <QApplication>
+#include <QCommandLineOption>
+#include <QCommandLineParser>
+#include <QDBusConnection>
+#include <QDBusConnectionInterface>
+#include <QDBusInterface>
+#include <QKeySequence>
+#include <QQmlApplicationEngine>
+#include <QQmlContext>
+#include <QQuickStyle>
+#include <QQuickWindow>
+#include <QTimer>
+
+namespace {
+
+bool forwardToRunningInstance(const QCommandLineParser &parser,
+                              const QCommandLineOption &toggleOpt,
+                              const QCommandLineOption &showOpt,
+                              const QCommandLineOption &hideOpt,
+                              const QCommandLineOption &summonOpt,
+                              const QCommandLineOption &addOpt,
+                              const QCommandLineOption &settingsOpt) {
+  QDBusConnection bus = QDBusConnection::sessionBus();
+  if (!bus.isConnected() || !bus.interface()->isServiceRegistered(QString::fromLatin1(DBusService::ServiceName))) {
+    return false;
+  }
+
+  QDBusInterface iface(
+    QString::fromLatin1(DBusService::ServiceName),
+    QString::fromLatin1(DBusService::ObjectPath),
+    QString::fromLatin1(DBusService::InterfaceName),
+    bus
+  );
+
+  if (!iface.isValid()) {
+    return false;
+  }
+
+  if (parser.isSet(addOpt) || !parser.positionalArguments().isEmpty()) {
+    QStringList uris = parser.values(addOpt);
+    uris.append(parser.positionalArguments());
+    iface.call(QStringLiteral("AddUris"), uris);
+  } else if (parser.isSet(summonOpt)) {
+    const QStringList parts = parser.value(summonOpt).split(QLatin1Char(','));
+    if (parts.size() == 2) {
+      iface.call(QStringLiteral("SummonAt"), parts.at(0).toInt(), parts.at(1).toInt());
+    } else {
+      iface.call(QStringLiteral("Show"));
+    }
+  } else if (parser.isSet(showOpt)) {
+    iface.call(QStringLiteral("Show"));
+  } else if (parser.isSet(hideOpt)) {
+    iface.call(QStringLiteral("Hide"));
+  } else if (parser.isSet(settingsOpt)) {
+    iface.call(QStringLiteral("OpenSettings"));
+  } else if (parser.isSet(toggleOpt)) {
+    iface.call(QStringLiteral("Toggle"));
+  } else {
+    iface.call(QStringLiteral("Toggle"));
+  }
+
+  return true;
+}
+
+} // namespace
+
+int main(int argc, char *argv[]) {
+  QApplication app(argc, argv);
+  app.setQuitOnLastWindowClosed(false);
+
+  KLocalizedString::setApplicationDomain(QByteArrayLiteral("kdropshelf"));
+  KAboutData aboutData(
+    QStringLiteral("kdropshelf"),
+    i18n("KDropShelf"),
+    QStringLiteral("0.1.0"),
+    i18n("Dropover-style floating drag-and-drop shelf for KDE Plasma 6 Wayland"),
+    KAboutLicense::GPL_V3
+  );
+  KAboutData::setApplicationData(aboutData);
+  QGuiApplication::setDesktopFileName(QStringLiteral("org.kde.kdropshelf"));
+
+  if (qEnvironmentVariableIsEmpty("QT_QUICK_CONTROLS_STYLE")) {
+    QQuickStyle::setStyle(QStringLiteral("org.kde.desktop"));
+  }
+
+  QCommandLineParser parser;
+  aboutData.setupCommandLine(&parser);
+
+  const QCommandLineOption toggleOpt(QStringLiteral("toggle"), i18n("Toggle the floating shelf"));
+  const QCommandLineOption showOpt(QStringLiteral("show"), i18n("Show the floating shelf"));
+  const QCommandLineOption hideOpt(QStringLiteral("hide"), i18n("Hide the floating shelf"));
+  const QCommandLineOption summonOpt(QStringLiteral("summon"), i18n("Summon shelf at X,Y coordinates"), QStringLiteral("x,y"));
+  const QCommandLineOption addOpt(QStringLiteral("add"), i18n("Add file path or URI to the shelf"), QStringLiteral("uri"));
+  const QCommandLineOption settingsOpt(QStringLiteral("settings"), i18n("Open KDropShelf settings"));
+  const QCommandLineOption smokeExitOpt(QStringLiteral("smoke-test"), i18n("Load QML windows and exit immediately (for CI/testing)"));
+
+  parser.addOption(toggleOpt);
+  parser.addOption(showOpt);
+  parser.addOption(hideOpt);
+  parser.addOption(summonOpt);
+  parser.addOption(addOpt);
+  parser.addOption(settingsOpt);
+  parser.addOption(smokeExitOpt);
+  parser.addPositionalArgument(QStringLiteral("uris"), i18n("Optional files or URIs to add"), QStringLiteral("[uris...]"));
+
+  parser.process(app);
+  aboutData.processCommandLine(&parser);
+
+  if (!parser.isSet(smokeExitOpt)
+      && forwardToRunningInstance(parser, toggleOpt, showOpt, hideOpt, summonOpt, addOpt, settingsOpt)) {
+    return 0;
+  }
+
+  AppSettings settings;
+  ShelfModel model;
+  ActionEngine actions(&model, &settings);
+  ShelfController controller(&settings, &model);
+
+  QObject dbusHolder;
+  DBusService dbusService(&controller, &model, &dbusHolder);
+  if (!parser.isSet(smokeExitOpt)) {
+    dbusService.registerOnSessionBus();
+  }
+
+  TrayManager tray(&controller, &model, &actions);
+
+  auto *toggleAction = new QAction(i18n("Toggle Floating Shelf"), &app);
+  toggleAction->setObjectName(QStringLiteral("toggle-shelf"));
+  KGlobalAccel::setGlobalShortcut(toggleAction, QKeySequence(QStringLiteral("Meta+Shift+D")));
+  QObject::connect(toggleAction, &QAction::triggered, &controller, [&controller, &settings]() {
+    if (settings.enableGlobalShortcut()) {
+      controller.toggleShelf();
+    }
+  });
+
+  QQmlApplicationEngine engine;
+  engine.addImageProvider(QStringLiteral("shelfthumb"), new ThumbnailImageProvider(&model));
+  engine.rootContext()->setContextProperty(QStringLiteral("appSettings"), &settings);
+  engine.rootContext()->setContextProperty(QStringLiteral("shelfModel"), &model);
+  engine.rootContext()->setContextProperty(QStringLiteral("actionEngine"), &actions);
+  engine.rootContext()->setContextProperty(QStringLiteral("shelfController"), &controller);
+
+  engine.loadFromModule(QStringLiteral("KDropShelf"), QStringLiteral("ShelfWindow"));
+  engine.loadFromModule(QStringLiteral("KDropShelf"), QStringLiteral("EdgeTriggerWindow"));
+  engine.loadFromModule(QStringLiteral("KDropShelf"), QStringLiteral("SettingsWindow"));
+
+  if (engine.rootObjects().size() < 3) {
+    return 1;
+  }
+
+  controller.attachShelfWindow(qobject_cast<QQuickWindow *>(engine.rootObjects().at(0)));
+  controller.attachEdgeWindow(qobject_cast<QQuickWindow *>(engine.rootObjects().at(1)));
+  controller.attachSettingsWindow(qobject_cast<QQuickWindow *>(engine.rootObjects().at(2)));
+
+  if (parser.isSet(addOpt) || !parser.positionalArguments().isEmpty()) {
+    QStringList uris = parser.values(addOpt);
+    uris.append(parser.positionalArguments());
+    model.addUriStrings(uris);
+    controller.showShelf();
+  } else if (parser.isSet(showOpt) || parser.isSet(toggleOpt)) {
+    controller.showShelf();
+  } else if (parser.isSet(settingsOpt)) {
+    controller.openSettings();
+  }
+
+  if (parser.isSet(smokeExitOpt)) {
+    QTimer::singleShot(150, &app, &QCoreApplication::quit);
+  }
+
+  return app.exec();
+}

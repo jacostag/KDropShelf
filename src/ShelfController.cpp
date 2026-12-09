@@ -1,0 +1,320 @@
+#include "ShelfController.h"
+
+#include "AppSettings.h"
+#include "ShelfModel.h"
+
+#include <KWindowEffects>
+#include <LayerShellQt/Window>
+
+#include <QCursor>
+#include <QGuiApplication>
+#include <QPainterPath>
+#include <QRegion>
+#include <QScreen>
+#include <algorithm>
+
+ShelfController::ShelfController(AppSettings *settings, ShelfModel *model, QObject *parent)
+  : QObject(parent)
+  , m_settings(settings)
+  , m_model(model)
+{
+  if (m_settings) {
+    connect(m_settings, &AppSettings::edgeConfigChanged, this, &ShelfController::configureEdgeSurface);
+    connect(m_settings, &AppSettings::enableBlurChanged, this, &ShelfController::updateBlurMask);
+  }
+
+  if (m_model) {
+    connect(m_model, &ShelfModel::dragFinished, this, [this](bool accepted) {
+      if (accepted && m_settings && m_settings->autoHideAfterDragOut() && !m_settings->pinned()) {
+        hideShelf();
+      }
+    });
+  }
+}
+
+bool ShelfController::isWayland() {
+  return QGuiApplication::platformName().startsWith(QStringLiteral("wayland"));
+}
+
+void ShelfController::attachShelfWindow(QQuickWindow *window) {
+  m_shelfWindow = window;
+  if (!m_shelfWindow) {
+    return;
+  }
+
+  connect(m_shelfWindow, &QWindow::visibleChanged, this, [this]() {
+    Q_EMIT shelfVisibleChanged();
+    if (m_shelfWindow && m_shelfWindow->isVisible()) {
+      updateBlurMask();
+    }
+  });
+  connect(m_shelfWindow, &QWindow::widthChanged, this, &ShelfController::updateBlurMask);
+  connect(m_shelfWindow, &QWindow::heightChanged, this, &ShelfController::updateBlurMask);
+
+  configureShelfSurface();
+}
+
+void ShelfController::attachEdgeWindow(QQuickWindow *window) {
+  m_edgeWindow = window;
+  if (!m_edgeWindow) {
+    return;
+  }
+  configureEdgeSurface();
+}
+
+void ShelfController::attachSettingsWindow(QQuickWindow *window) {
+  m_settingsWindow = window;
+}
+
+bool ShelfController::shelfVisible() const {
+  return m_shelfWindow && m_shelfWindow->isVisible();
+}
+
+void ShelfController::configureShelfSurface() {
+  if (!m_shelfWindow || !isWayland()) {
+    return;
+  }
+
+  auto *layer = LayerShellQt::Window::get(m_shelfWindow);
+  layer->setLayer(LayerShellQt::Window::LayerOverlay);
+  layer->setAnchors(LayerShellQt::Window::Anchors(
+    LayerShellQt::Window::AnchorTop | LayerShellQt::Window::AnchorLeft
+  ));
+  layer->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityOnDemand);
+  layer->setExclusiveZone(-1);
+  layer->setCloseOnDismissed(false);
+  layer->setScope(QStringLiteral("kdropshelf-shelf"));
+  layer->setWantsToBeOnActiveScreen(true);
+}
+
+void ShelfController::configureEdgeSurface() {
+  if (!m_edgeWindow || !m_settings) {
+    return;
+  }
+
+  const bool enabled = m_settings->enableEdgeZone();
+  if (!enabled) {
+    m_edgeWindow->hide();
+    return;
+  }
+
+  const QString anchor = m_settings->edgeAnchor();
+  const int stripPx = m_settings->edgeStripWidthPx();
+  const bool isTop = (anchor == QStringLiteral("top"));
+
+  if (isWayland()) {
+    const bool wasVisible = m_edgeWindow->isVisible();
+    if (wasVisible) {
+      m_edgeWindow->hide();
+    }
+
+    auto *layer = LayerShellQt::Window::get(m_edgeWindow);
+    layer->setLayer(LayerShellQt::Window::LayerOverlay);
+    layer->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityNone);
+    layer->setExclusiveZone(-1);
+    layer->setActivateOnShow(false);
+    layer->setCloseOnDismissed(false);
+    layer->setScope(QStringLiteral("kdropshelf-edge"));
+    layer->setWantsToBeOnActiveScreen(true);
+
+    LayerShellQt::Window::Anchors anchors = LayerShellQt::Window::AnchorNone;
+    if (anchor == QStringLiteral("left")) {
+      anchors = LayerShellQt::Window::AnchorLeft
+                | LayerShellQt::Window::AnchorTop
+                | LayerShellQt::Window::AnchorBottom;
+    } else if (isTop) {
+      anchors = LayerShellQt::Window::AnchorTop
+                | LayerShellQt::Window::AnchorLeft
+                | LayerShellQt::Window::AnchorRight;
+    } else {
+      anchors = LayerShellQt::Window::AnchorRight
+                | LayerShellQt::Window::AnchorTop
+                | LayerShellQt::Window::AnchorBottom;
+    }
+    layer->setAnchors(anchors);
+    layer->setMargins(QMargins(0, 0, 0, 0));
+
+    QScreen *primary = QGuiApplication::primaryScreen();
+    const QRect geom = primary ? primary->geometry() : QRect(0, 0, 1920, 1080);
+    if (isTop) {
+      m_edgeWindow->resize(geom.width(), stripPx);
+      layer->setDesiredSize(QSize(0, stripPx));
+    } else {
+      m_edgeWindow->resize(stripPx, geom.height());
+      layer->setDesiredSize(QSize(stripPx, 0));
+    }
+
+    m_edgeWindow->show();
+  }
+}
+
+QMargins ShelfController::clampToScreen(const QPoint &cursorGlobalPos,
+                                        const QSize &shelfSize,
+                                        const QRect &screenAvailableGeom,
+                                        int padding) {
+  const int safeW = std::max(1, shelfSize.width());
+  const int safeH = std::max(1, shelfSize.height());
+
+  const int localX = cursorGlobalPos.x() - screenAvailableGeom.x() - (safeW / 2);
+  const int localY = cursorGlobalPos.y() - screenAvailableGeom.y() - 36;
+
+  const int maxLeft = std::max(padding, screenAvailableGeom.width() - safeW - padding);
+  const int maxTop = std::max(padding, screenAvailableGeom.height() - safeH - padding);
+
+  const int clampedLeft = std::clamp(localX, padding, maxLeft);
+  const int clampedTop = std::clamp(localY, padding, maxTop);
+
+  return QMargins(clampedLeft, clampedTop, 0, 0);
+}
+
+void ShelfController::applyShelfMargins(const QMargins &margins, QScreen *screen) {
+  m_currentMargins = margins;
+  m_currentScreen = screen;
+
+  if (!m_shelfWindow) {
+    return;
+  }
+
+  if (isWayland()) {
+    auto *layer = LayerShellQt::Window::get(m_shelfWindow);
+    if (screen) {
+      layer->setScreen(screen);
+    } else {
+      layer->setWantsToBeOnActiveScreen(true);
+    }
+    layer->setMargins(margins);
+  } else {
+    const QRect geom = screen ? screen->availableGeometry() : QRect(0, 0, 1920, 1080);
+    m_shelfWindow->setPosition(geom.x() + margins.left(), geom.y() + margins.top());
+  }
+}
+
+void ShelfController::summonAt(int globalX, int globalY, bool activate) {
+  if (!m_shelfWindow) {
+    return;
+  }
+
+  const QPoint pos(globalX, globalY);
+  QScreen *screen = QGuiApplication::screenAt(pos);
+  if (!screen) {
+    screen = QGuiApplication::primaryScreen();
+  }
+
+  const QRect avail = screen ? screen->availableGeometry() : QRect(0, 0, 1920, 1080);
+  const QSize size(
+    m_shelfWindow->width() > 0 ? m_shelfWindow->width() : 340,
+    m_shelfWindow->height() > 0 ? m_shelfWindow->height() : 280
+  );
+  const QMargins margins = clampToScreen(pos, size, avail);
+
+  if (isWayland()) {
+    auto *layer = LayerShellQt::Window::get(m_shelfWindow);
+    layer->setActivateOnShow(activate);
+  }
+
+  applyShelfMargins(margins, screen);
+  m_shelfWindow->show();
+  if (activate) {
+    m_shelfWindow->requestActivate();
+  }
+  updateBlurMask();
+}
+
+void ShelfController::summonAtEdge(int localX, int localY) {
+  QScreen *screen = (m_edgeWindow && m_edgeWindow->screen())
+                      ? m_edgeWindow->screen()
+                      : QGuiApplication::primaryScreen();
+  const QRect avail = screen ? screen->availableGeometry() : QRect(0, 0, 1920, 1080);
+  const QString anchor = m_settings ? m_settings->edgeAnchor() : QStringLiteral("right");
+
+  QPoint targetPos = avail.center();
+  if (anchor == QStringLiteral("left")) {
+    targetPos = QPoint(avail.left() + 190, avail.top() + localY);
+  } else if (anchor == QStringLiteral("top")) {
+    targetPos = QPoint(avail.left() + localX, avail.top() + 56);
+  } else {
+    targetPos = QPoint(avail.right() - 190, avail.top() + localY);
+  }
+
+  summonAt(targetPos.x(), targetPos.y(), false);
+}
+
+void ShelfController::showShelf() {
+  if (!m_shelfWindow) {
+    return;
+  }
+
+  QScreen *screen = m_currentScreen ? m_currentScreen.data() : QGuiApplication::primaryScreen();
+  if (!m_shelfWindow->isVisible()) {
+    const QRect avail = screen ? screen->availableGeometry() : QRect(0, 0, 1920, 1080);
+    const QSize size(
+      m_shelfWindow->width() > 0 ? m_shelfWindow->width() : 340,
+      m_shelfWindow->height() > 0 ? m_shelfWindow->height() : 280
+    );
+    const QPoint defaultPos(avail.right() - size.width() / 2 - 24, avail.center().y());
+    summonAt(defaultPos.x(), defaultPos.y(), true);
+  } else {
+    m_shelfWindow->requestActivate();
+  }
+}
+
+void ShelfController::hideShelf() {
+  if (m_shelfWindow && m_shelfWindow->isVisible()) {
+    m_shelfWindow->hide();
+  }
+}
+
+void ShelfController::toggleShelf() {
+  if (shelfVisible()) {
+    hideShelf();
+  } else {
+    showShelf();
+  }
+}
+
+void ShelfController::moveBy(int dx, int dy) {
+  if (!m_shelfWindow) {
+    return;
+  }
+
+  QScreen *screen = m_currentScreen
+                      ? m_currentScreen.data()
+                      : (m_shelfWindow->screen() ? m_shelfWindow->screen() : QGuiApplication::primaryScreen());
+  const QRect avail = screen ? screen->availableGeometry() : QRect(0, 0, 1920, 1080);
+  const int safeW = std::max(1, m_shelfWindow->width());
+  const int safeH = std::max(1, m_shelfWindow->height());
+
+  const int maxLeft = std::max(8, avail.width() - safeW - 8);
+  const int maxTop = std::max(8, avail.height() - safeH - 8);
+
+  const int newLeft = std::clamp(m_currentMargins.left() + dx, 8, maxLeft);
+  const int newTop = std::clamp(m_currentMargins.top() + dy, 8, maxTop);
+
+  applyShelfMargins(QMargins(newLeft, newTop, 0, 0), screen);
+}
+
+void ShelfController::openSettings() {
+  if (!m_settingsWindow) {
+    return;
+  }
+  m_settingsWindow->show();
+  m_settingsWindow->raise();
+  m_settingsWindow->requestActivate();
+}
+
+void ShelfController::updateBlurMask() {
+  if (!m_shelfWindow || !m_settings) {
+    return;
+  }
+
+  const bool blurOn = m_settings->enableBlur() && m_shelfWindow->isVisible();
+  if (!blurOn) {
+    KWindowEffects::enableBlurBehind(m_shelfWindow, false);
+    return;
+  }
+
+  QPainterPath path;
+  path.addRoundedRect(QRectF(0, 0, m_shelfWindow->width(), m_shelfWindow->height()), 14.0, 14.0);
+  const QRegion mask(path.toFillPolygon().toPolygon());
+  KWindowEffects::enableBlurBehind(m_shelfWindow, true, mask);
+}

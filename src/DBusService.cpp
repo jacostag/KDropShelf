@@ -1,0 +1,70 @@
+#include "DBusService.h"
+
+#include "ShelfController.h"
+#include "ShelfModel.h"
+
+#include <QDBusConnection>
+#include <QDebug>
+
+DBusService::DBusService(ShelfController *controller, ShelfModel *model, QObject *parent)
+  : QDBusAbstractAdaptor(parent)
+  , m_controller(controller)
+  , m_model(model)
+{
+}
+
+bool DBusService::registerOnSessionBus() {
+  QDBusConnection bus = QDBusConnection::sessionBus();
+  if (!bus.isConnected()) {
+    return false;
+  }
+  if (!bus.registerService(QString::fromLatin1(ServiceName))) {
+    return false;
+  }
+  return bus.registerObject(QString::fromLatin1(ObjectPath), parent(), QDBusConnection::ExportAdaptors);
+}
+
+void DBusService::SummonAt(int x, int y) {
+  if (m_controller) {
+    m_controller->summonAt(x, y, false);
+  }
+}
+
+void DBusService::Toggle() {
+  if (m_controller) {
+    m_controller->toggleShelf();
+  }
+}
+
+void DBusService::Show() {
+  if (m_controller) {
+    m_controller->showShelf();
+  }
+}
+
+void DBusService::Hide() {
+  if (m_controller) {
+    m_controller->hideShelf();
+  }
+}
+
+void DBusService::AddUris(const QStringList &uris) {
+  if (m_model) {
+    m_model->addUriStrings(uris);
+  }
+  if (m_controller) {
+    m_controller->showShelf();
+  }
+}
+
+void DBusService::Clear() {
+  if (m_model) {
+    m_model->clear();
+  }
+}
+
+void DBusService::OpenSettings() {
+  if (m_controller) {
+    m_controller->openSettings();
+  }
+}
