@@ -879,6 +879,38 @@ void ActionEngine::copyLanShareUrl() {
 }
 
 void ActionEngine::runCustomAction() {
+  if (!m_settings) {
+    return;
+  }
+  const QVariantList enabled = m_settings->enabledCustomActions();
+  if (!enabled.isEmpty()) {
+    const QVariantMap first = enabled.first().toMap();
+    executeCustomCommand(
+      first.value(QStringLiteral("name")).toString(),
+      first.value(QStringLiteral("command")).toString()
+    );
+    return;
+  }
+  executeCustomCommand(m_settings->customActionName(), m_settings->customActionCommand());
+}
+
+void ActionEngine::runCustomActionById(const QString &actionId) {
+  if (!m_settings) {
+    return;
+  }
+  const QVariantMap entry = m_settings->customActionById(actionId);
+  if (entry.isEmpty()) {
+    Q_EMIT toastMessage(QStringLiteral("Custom action not found"), true);
+    return;
+  }
+  const QString name = entry.value(QStringLiteral("name")).toString().trimmed();
+  executeCustomCommand(
+    name.isEmpty() ? QStringLiteral("Custom Action") : name,
+    entry.value(QStringLiteral("command")).toString()
+  );
+}
+
+void ActionEngine::executeCustomCommand(const QString &actionLabel, const QString &rawTemplate) {
   if (!m_model || m_model->count() == 0) {
     Q_EMIT toastMessage(QStringLiteral("Shelf is empty"), true);
     return;
@@ -887,7 +919,7 @@ void ActionEngine::runCustomAction() {
     return;
   }
 
-  const QString cmdTemplate = m_settings ? m_settings->customActionCommand().trimmed() : QString();
+  const QString cmdTemplate = rawTemplate.trimmed();
   if (cmdTemplate.isEmpty()) {
     Q_EMIT toastMessage(QStringLiteral("Configure a Custom Action command in Settings first"), true);
     return;
@@ -912,9 +944,9 @@ void ActionEngine::runCustomAction() {
   auto *proc = new QProcess(this);
   setBusy(true);
 
-  const QString actionLabel = m_settings ? m_settings->customActionName() : QStringLiteral("Custom Action");
+  const QString label = actionLabel.trimmed().isEmpty() ? QStringLiteral("Custom Action") : actionLabel.trimmed();
   connect(proc, &QProcess::finished, this,
-          [this, proc, actionLabel](int exitCode, QProcess::ExitStatus exitStatus) {
+          [this, proc, label](int exitCode, QProcess::ExitStatus exitStatus) {
             setBusy(false);
             const QString out = QString::fromUtf8(proc->readAllStandardOutput()).trimmed();
             const QString err = QString::fromUtf8(proc->readAllStandardError()).trimmed();
@@ -927,26 +959,26 @@ void ActionEngine::runCustomAction() {
                   markInternalClipboardWrite();
                   cb->setText(out);
                 }
-                Q_EMIT toastMessage(QStringLiteral("%1: URL copied to clipboard").arg(actionLabel), false);
+                Q_EMIT toastMessage(QStringLiteral("%1: URL copied to clipboard").arg(label), false);
               } else {
                 Q_EMIT toastMessage(
-                  out.isEmpty() ? QStringLiteral("%1 completed").arg(actionLabel) : out.left(80),
+                  out.isEmpty() ? QStringLiteral("%1 completed").arg(label) : out.left(80),
                   false
                 );
               }
             } else {
               Q_EMIT toastMessage(
-                err.isEmpty() ? QStringLiteral("%1 failed (exit %2)").arg(actionLabel).arg(exitCode) : err.left(80),
+                err.isEmpty() ? QStringLiteral("%1 failed (exit %2)").arg(label).arg(exitCode) : err.left(80),
                 true
               );
             }
             Q_EMIT customActionFinished(ok, ok ? out : err);
           });
 
-  connect(proc, &QProcess::errorOccurred, this, [this, proc, actionLabel](QProcess::ProcessError) {
+  connect(proc, &QProcess::errorOccurred, this, [this, proc, label](QProcess::ProcessError) {
     setBusy(false);
     proc->deleteLater();
-    Q_EMIT toastMessage(QStringLiteral("Failed to launch %1").arg(actionLabel), true);
+    Q_EMIT toastMessage(QStringLiteral("Failed to launch %1").arg(label), true);
     Q_EMIT customActionFinished(false, QString());
   });
 

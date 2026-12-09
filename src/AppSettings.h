@@ -3,6 +3,8 @@
 #include <KSharedConfig>
 #include <QObject>
 #include <QString>
+#include <QVariantList>
+#include <QVariantMap>
 
 class AppSettings : public QObject {
   Q_OBJECT
@@ -43,6 +45,9 @@ class AppSettings : public QObject {
   Q_PROPERTY(QString kdeConnectMode READ kdeConnectMode WRITE setKdeConnectMode NOTIFY kdeConnectModeChanged)
   Q_PROPERTY(QString customActionName READ customActionName WRITE setCustomActionName NOTIFY customActionNameChanged)
   Q_PROPERTY(QString customActionCommand READ customActionCommand WRITE setCustomActionCommand NOTIFY customActionCommandChanged)
+  Q_PROPERTY(QVariantList customActions READ customActions NOTIFY customActionsChanged)
+  Q_PROPERTY(QVariantList enabledCustomActions READ enabledCustomActions NOTIFY customActionsChanged)
+  Q_PROPERTY(bool hasEnabledCustomActions READ hasEnabledCustomActions NOTIFY customActionsChanged)
 
 public:
   explicit AppSettings(const QString &configName = QStringLiteral("kdropshelfrc"),
@@ -126,6 +131,20 @@ public:
   QString customActionCommand() const { return m_customActionCommand; }
   void setCustomActionCommand(const QString &value);
 
+  QVariantList customActions() const { return m_customActions; }
+  QVariantList enabledCustomActions() const;
+  bool hasEnabledCustomActions() const;
+  Q_INVOKABLE QVariantMap customActionById(const QString &id) const;
+  Q_INVOKABLE void addCustomAction(const QString &name = QString(),
+                                   const QString &command = QString(),
+                                   bool enabled = true);
+  Q_INVOKABLE void updateCustomAction(int index,
+                                      const QString &name,
+                                      const QString &command,
+                                      bool enabled);
+  Q_INVOKABLE void setCustomActionEnabled(int index, bool enabled);
+  Q_INVOKABLE void removeCustomAction(int index);
+
   Q_INVOKABLE void resetDefaults();
   Q_INVOKABLE void openGlobalShortcutsKcm();
 
@@ -155,6 +174,7 @@ Q_SIGNALS:
   void kdeConnectModeChanged();
   void customActionNameChanged();
   void customActionCommandChanged();
+  void customActionsChanged();
   void edgeConfigChanged();
 
 private:
@@ -166,6 +186,8 @@ private:
   bool isXdgAutostartEnabled() const;
   bool writeXdgAutostartFile() const;
   void removeXdgAutostartFile() const;
+  static QVariantList defaultCustomActions();
+  void syncLegacyCustomActionFields();
 
   KSharedConfig::Ptr m_config;
   bool m_syncKWinOnSave = true;
@@ -197,4 +219,5 @@ private:
   QString m_kdeConnectMode = QStringLiteral("picker");
   QString m_customActionName = QStringLiteral("Custom Action");
   QString m_customActionCommand;
+  QVariantList m_customActions;
 };

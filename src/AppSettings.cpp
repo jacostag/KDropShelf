@@ -8,9 +8,13 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QProcess>
 #include <QStandardPaths>
 #include <QTextStream>
+#include <QUuid>
 #include <algorithm>
 
 AppSettings::AppSettings(const QString &configName, bool syncKWinOnSave, QObject *parent)
@@ -64,6 +68,43 @@ void AppSettings::load() {
   m_kdeConnectMode = actions.readEntry(QStringLiteral("KdeConnectMode"), QStringLiteral("picker"));
   m_customActionName = actions.readEntry(QStringLiteral("CustomActionName"), QStringLiteral("Custom Action"));
   m_customActionCommand = actions.readEntry(QStringLiteral("CustomActionCommand"), QString());
+
+  m_customActions.clear();
+  if (actions.hasKey(QStringLiteral("CustomActionsJson"))) {
+    const QByteArray rawJson = actions.readEntry(QStringLiteral("CustomActionsJson"), QString()).toUtf8();
+    const QJsonDocument doc = QJsonDocument::fromJson(rawJson);
+    if (doc.isArray()) {
+      for (const QJsonValue &val : doc.array()) {
+        if (!val.isObject()) {
+          continue;
+        }
+        const QJsonObject obj = val.toObject();
+        QString id = obj.value(QStringLiteral("id")).toString().trimmed();
+        if (id.isEmpty()) {
+          id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        }
+        QVariantMap entry;
+        entry.insert(QStringLiteral("id"), id);
+        entry.insert(QStringLiteral("name"), obj.value(QStringLiteral("name")).toString());
+        entry.insert(QStringLiteral("command"), obj.value(QStringLiteral("command")).toString());
+        entry.insert(QStringLiteral("enabled"), obj.value(QStringLiteral("enabled")).toBool(false));
+        m_customActions.push_back(entry);
+      }
+    }
+  } else {
+    m_customActions = defaultCustomActions();
+    if (!m_customActionCommand.trimmed().isEmpty()) {
+      QVariantMap migrated;
+      migrated.insert(QStringLiteral("id"), QUuid::createUuid().toString(QUuid::WithoutBraces));
+      migrated.insert(QStringLiteral("name"), m_customActionName.trimmed().isEmpty()
+                                                ? QStringLiteral("Custom Action")
+                                                : m_customActionName.trimmed());
+      migrated.insert(QStringLiteral("command"), m_customActionCommand.trimmed());
+      migrated.insert(QStringLiteral("enabled"), true);
+      m_customActions.prepend(migrated);
+    }
+  }
+  syncLegacyCustomActionFields();
 }
 
 void AppSettings::save() {
@@ -96,6 +137,21 @@ void AppSettings::save() {
   actions.writeEntry(QStringLiteral("KdeConnectMode"), m_kdeConnectMode);
   actions.writeEntry(QStringLiteral("CustomActionName"), m_customActionName);
   actions.writeEntry(QStringLiteral("CustomActionCommand"), m_customActionCommand);
+
+  QJsonArray customArr;
+  for (const QVariant &v : m_customActions) {
+    const QVariantMap map = v.toMap();
+    QJsonObject obj;
+    obj.insert(QStringLiteral("id"), map.value(QStringLiteral("id")).toString());
+    obj.insert(QStringLiteral("name"), map.value(QStringLiteral("name")).toString());
+    obj.insert(QStringLiteral("command"), map.value(QStringLiteral("command")).toString());
+    obj.insert(QStringLiteral("enabled"), map.value(QStringLiteral("enabled")).toBool());
+    customArr.append(obj);
+  }
+  actions.writeEntry(
+    QStringLiteral("CustomActionsJson"),
+    QString::fromUtf8(QJsonDocument(customArr).toJson(QJsonDocument::Compact))
+  );
 
   m_config->sync();
 }
@@ -373,6 +429,138 @@ void AppSettings::setCustomActionCommand(const QString &value) {
   Q_EMIT customActionCommandChanged();
 }
 
+QVariantList AppSettings::defaultCustomActions() {
+  auto makeAction = [](const QString &id, const QString &name, const QString &command) {
+    QVariantMap m;
+    m.insert(QStringLiteral("id"), id);
+    m.insert(QStringLiteral("name"), name);
+    m.insert(QStringLiteral("command"), command);
+    m.insert(QStringLiteral("enabled"), false);
+    return m;
+  };
+  return {
+    makeAction(
+      QStringLiteral("preset-0x0"),
+      QStringLiteral("Upload to 0x0.st"),
+      QStringLiteral("curl -sF file=@%f https://0x0.st")
+    ),
+    makeAction(
+      QStringLiteral("preset-optimize-images"),
+      QStringLiteral("Optimize Images"),
+      QStringLiteral("for f in %F; do magick \"$f\" -strip -quality 82 \"$f\"; done && echo \"Optimized\"")
+    ),
+    makeAction(
+      QStringLiteral("preset-kate"),
+      QStringLiteral("Open in Kate"),
+      QStringLiteral("kate %F")
+    ),
+    makeAction(
+      QStringLiteral("preset-sha256"),
+      QStringLiteral("Copy SHA-256"),
+      QStringLiteral("sha256sum %F | wl-copy && echo \"SHA-256 copied\"")
+    )
+  };
+}
+
+void AppSettings::syncLegacyCustomActionFields() {
+  const QVariantList enabledList = enabledCustomActions();
+  if (!enabledList.isEmpty()) {
+    const QVariantMap first = enabledList.first().toMap();
+    m_customActionName = first.value(QStringLiteral("name")).toString();
+    m_customActionCommand = first.value(QStringLiteral("command")).toString();
+  }
+}
+
+QVariantList AppSettings::enabledCustomActions() const {
+  QVariantList out;
+  for (const QVariant &v : m_customActions) {
+    const QVariantMap m = v.toMap();
+    if (m.value(QStringLiteral("enabled")).toBool()
+        && !m.value(QStringLiteral("command")).toString().trimmed().isEmpty()) {
+      QVariantMap copy = m;
+      if (copy.value(QStringLiteral("name")).toString().trimmed().isEmpty()) {
+        copy.insert(QStringLiteral("name"), QStringLiteral("Custom Action"));
+      }
+      out.push_back(copy);
+    }
+  }
+  return out;
+}
+
+bool AppSettings::hasEnabledCustomActions() const {
+  return !enabledCustomActions().isEmpty();
+}
+
+QVariantMap AppSettings::customActionById(const QString &id) const {
+  for (const QVariant &v : m_customActions) {
+    const QVariantMap m = v.toMap();
+    if (m.value(QStringLiteral("id")).toString() == id) {
+      return m;
+    }
+  }
+  return {};
+}
+
+void AppSettings::addCustomAction(const QString &name, const QString &command, bool enabled) {
+  QVariantMap entry;
+  entry.insert(QStringLiteral("id"), QUuid::createUuid().toString(QUuid::WithoutBraces));
+  entry.insert(QStringLiteral("name"), name.trimmed().isEmpty()
+                                         ? QStringLiteral("Custom Action %1").arg(m_customActions.size() + 1)
+                                         : name.trimmed());
+  entry.insert(QStringLiteral("command"), command.trimmed());
+  entry.insert(QStringLiteral("enabled"), enabled);
+  m_customActions.push_back(entry);
+  syncLegacyCustomActionFields();
+  save();
+  Q_EMIT customActionsChanged();
+}
+
+void AppSettings::updateCustomAction(int index, const QString &name, const QString &command, bool enabled) {
+  if (index < 0 || index >= m_customActions.size()) {
+    return;
+  }
+  QVariantMap entry = m_customActions.at(index).toMap();
+  const QString cleanedName = name.trimmed();
+  const QString cleanedCmd = command.trimmed();
+  if (entry.value(QStringLiteral("name")).toString() == cleanedName
+      && entry.value(QStringLiteral("command")).toString() == cleanedCmd
+      && entry.value(QStringLiteral("enabled")).toBool() == enabled) {
+    return;
+  }
+  entry.insert(QStringLiteral("name"), cleanedName);
+  entry.insert(QStringLiteral("command"), cleanedCmd);
+  entry.insert(QStringLiteral("enabled"), enabled);
+  m_customActions[index] = entry;
+  syncLegacyCustomActionFields();
+  save();
+  Q_EMIT customActionsChanged();
+}
+
+void AppSettings::setCustomActionEnabled(int index, bool enabled) {
+  if (index < 0 || index >= m_customActions.size()) {
+    return;
+  }
+  QVariantMap entry = m_customActions.at(index).toMap();
+  if (entry.value(QStringLiteral("enabled")).toBool() == enabled) {
+    return;
+  }
+  entry.insert(QStringLiteral("enabled"), enabled);
+  m_customActions[index] = entry;
+  syncLegacyCustomActionFields();
+  save();
+  Q_EMIT customActionsChanged();
+}
+
+void AppSettings::removeCustomAction(int index) {
+  if (index < 0 || index >= m_customActions.size()) {
+    return;
+  }
+  m_customActions.removeAt(index);
+  syncLegacyCustomActionFields();
+  save();
+  Q_EMIT customActionsChanged();
+}
+
 void AppSettings::resetDefaults() {
   setEnableGlobalShortcut(true);
   setAutoSummonOnClipboard(false);
@@ -399,6 +587,9 @@ void AppSettings::resetDefaults() {
   setKdeConnectMode(QStringLiteral("picker"));
   setCustomActionName(QStringLiteral("Custom Action"));
   setCustomActionCommand(QString());
+  m_customActions = defaultCustomActions();
+  save();
+  Q_EMIT customActionsChanged();
 }
 
 void AppSettings::openGlobalShortcutsKcm() {

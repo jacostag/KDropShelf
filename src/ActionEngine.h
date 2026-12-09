@@ -59,6 +59,7 @@ public:
   Q_INVOKABLE void stopLanShare();
   Q_INVOKABLE void copyLanShareUrl();
   Q_INVOKABLE void runCustomAction();
+  Q_INVOKABLE void runCustomActionById(const QString &actionId);
   Q_INVOKABLE QVariantMap buildPreview(int index);
 
   static QString formatPaths(const QVector<ShelfItem> &items, const QString &format);
@@ -83,6 +84,7 @@ private:
   void setBusy(bool value);
   void markInternalClipboardWrite();
   QString resolveOutputDir() const;
+  void executeCustomCommand(const QString &actionLabel, const QString &cmdTemplate);
 
   ShelfModel *m_model = nullptr;
   AppSettings *m_settings = nullptr;

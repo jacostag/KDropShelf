@@ -281,20 +281,89 @@ Kirigami.ApplicationWindow {
         onActivated: appSettings.kdeConnectMode = currentValue
       }
 
-      QQC2.TextField {
-        Kirigami.FormData.label: qsTr("Custom action label:")
-        Layout.fillWidth: true
-        text: appSettings.customActionName
-        placeholderText: qsTr("e.g. Upload to 0x0.st")
-        onEditingFinished: appSettings.customActionName = text
+      Kirigami.Separator {
+        Kirigami.FormData.isSection: true
+        Kirigami.FormData.label: qsTr("Custom Actions")
       }
 
-      QQC2.TextField {
-        Kirigami.FormData.label: qsTr("Custom action command:")
+      QQC2.Label {
         Layout.fillWidth: true
-        text: appSettings.customActionCommand
-        placeholderText: qsTr("e.g. curl -sF 'file=@%f' https://0x0.st  (%F = all paths)")
-        onEditingFinished: appSettings.customActionCommand = text
+        wrapMode: Text.WordWrap
+        font.pixelSize: 11
+        color: Kirigami.Theme.disabledTextColor
+        text: qsTr("Enable actions to show them in the shelf's Custom Actions menu. Use %F for all staged paths or %f for the first path; http(s):// stdout URLs are copied to clipboard automatically.")
+      }
+
+      ColumnLayout {
+        Layout.fillWidth: true
+        spacing: 8
+
+        Repeater {
+          model: appSettings.customActions
+
+          delegate: Rectangle {
+            required property var modelData
+            required property int index
+
+            Layout.fillWidth: true
+            implicitHeight: actionCardCol.implicitHeight + 16
+            radius: 6
+            color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.04)
+            border.width: 1
+            border.color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.14)
+
+            ColumnLayout {
+              id: actionCardCol
+              anchors.fill: parent
+              anchors.margins: 8
+              spacing: 6
+
+              RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+
+                QQC2.CheckBox {
+                  id: actionEnabledBox
+                  checked: modelData.enabled
+                  QQC2.ToolTip.visible: hovered
+                  QQC2.ToolTip.text: qsTr("Enable this custom action")
+                  onToggled: appSettings.setCustomActionEnabled(index, checked)
+                }
+
+                QQC2.TextField {
+                  id: actionNameField
+                  Layout.fillWidth: true
+                  text: modelData.name
+                  placeholderText: qsTr("Action name (e.g. Upload to 0x0.st)")
+                  onEditingFinished: appSettings.updateCustomAction(index, text, actionCmdField.text, actionEnabledBox.checked)
+                }
+
+                QQC2.ToolButton {
+                  icon.name: "edit-delete"
+                  display: QQC2.AbstractButton.IconOnly
+                  QQC2.ToolTip.visible: hovered
+                  QQC2.ToolTip.text: qsTr("Remove custom action")
+                  onClicked: appSettings.removeCustomAction(index)
+                }
+              }
+
+              QQC2.TextField {
+                id: actionCmdField
+                Layout.fillWidth: true
+                text: modelData.command
+                font.family: "monospace"
+                placeholderText: qsTr("Shell command (e.g. curl -sF file=@%f https://0x0.st)")
+                onEditingFinished: appSettings.updateCustomAction(index, actionNameField.text, text, actionEnabledBox.checked)
+              }
+            }
+          }
+        }
+
+        QQC2.Button {
+          text: qsTr("Add Custom Action")
+          icon.name: "list-add"
+          onClicked: appSettings.addCustomAction("", "", true)
+        }
       }
     }
   }

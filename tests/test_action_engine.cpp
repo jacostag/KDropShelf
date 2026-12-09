@@ -368,6 +368,61 @@ private Q_SLOTS:
     QCOMPARE(txtPrev.value(QStringLiteral("mode")).toString(), QStringLiteral("text"));
     QCOMPARE(txtPrev.value(QStringLiteral("textContent")).toString(), QStringLiteral("Snippet quick preview"));
   }
+
+  void testMultipleCustomActionsPersistenceAndExecution() {
+    QTemporaryDir workDir;
+    QVERIFY(workDir.isValid());
+    const QString rcPath = workDir.filePath(QStringLiteral("testrc"));
+
+    QString addedActionId;
+    {
+      AppSettings settings(rcPath, false);
+      // Fresh config seeds 4 disabled starter examples
+      QCOMPARE(settings.customActions().size(), 4);
+      QVERIFY(!settings.hasEnabledCustomActions());
+      QCOMPARE(settings.enabledCustomActions().size(), 0);
+
+      // Enable the first preset
+      settings.setCustomActionEnabled(0, true);
+      QVERIFY(settings.hasEnabledCustomActions());
+      QCOMPARE(settings.enabledCustomActions().size(), 1);
+
+      // Add a custom action and verify it is enabled
+      settings.addCustomAction(
+        QStringLiteral("Echo Link"),
+        QStringLiteral("echo https://example.org/upload"),
+        true
+      );
+      QCOMPARE(settings.customActions().size(), 5);
+      QCOMPARE(settings.enabledCustomActions().size(), 2);
+      addedActionId = settings.customActions().last().toMap().value(QStringLiteral("id")).toString();
+      QVERIFY(!addedActionId.isEmpty());
+    }
+
+    // Reload from disk and run the specific added action by ID
+    {
+      AppSettings reloaded(rcPath, false);
+      QCOMPARE(reloaded.customActions().size(), 5);
+      QCOMPARE(reloaded.enabledCustomActions().size(), 2);
+
+      ShelfModel model(workDir.filePath(QStringLiteral("staging")));
+      QVERIFY(model.addText(QStringLiteral("hello custom action")));
+
+      ActionEngine engine(&model, &reloaded);
+      QSignalSpy finishedSpy(&engine, &ActionEngine::customActionFinished);
+
+      engine.runCustomActionById(addedActionId);
+      QVERIFY(finishedSpy.wait(4000));
+      QCOMPARE(finishedSpy.count(), 1);
+      QCOMPARE(finishedSpy.at(0).at(0).toBool(), true);
+      QCOMPARE(finishedSpy.at(0).at(1).toString(), QStringLiteral("https://example.org/upload"));
+
+      // Removing and disabling clears enabledCustomActions
+      reloaded.removeCustomAction(4);
+      reloaded.setCustomActionEnabled(0, false);
+      QVERIFY(!reloaded.hasEnabledCustomActions());
+    }
+  }
 };
 
 QTEST_MAIN(TestActionEngine)

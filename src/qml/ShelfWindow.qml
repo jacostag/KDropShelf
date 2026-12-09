@@ -177,12 +177,22 @@ Window {
         }
       }
     }
+  }
 
-    QQC2.MenuItem {
-      visible: appSettings.customActionCommand.length > 0
-      text: appSettings.customActionName
-      icon.name: "utilities-terminal"
-      onTriggered: shelfWindow.actions.runCustomAction()
+  QQC2.Menu {
+    id: customActionsMenu
+    title: qsTr("Custom Actions")
+
+    Instantiator {
+      model: appSettings.enabledCustomActions
+      delegate: QQC2.MenuItem {
+        required property var modelData
+        text: modelData.name
+        icon.name: "utilities-terminal"
+        onTriggered: shelfWindow.actions.runCustomActionById(modelData.id)
+      }
+      onObjectAdded: function(index, object) { customActionsMenu.insertItem(index, object) }
+      onObjectRemoved: function(index, object) { customActionsMenu.removeItem(object) }
     }
   }
 
@@ -1285,11 +1295,22 @@ Window {
             display: QQC2.AbstractButton.IconOnly
             enabled: shelfWindow.model.count > 0
             QQC2.ToolTip.visible: hovered
-            QQC2.ToolTip.text: qsTr("Share (KDE Connect, LAN QR, Custom Action)")
+            QQC2.ToolTip.text: qsTr("Share (KDE Connect, LAN QR)")
             onClicked: {
               shelfWindow.actions.refreshKdeConnectDevices()
               kdeConnectMenu.popup(kdeConnectBtn, 0, -kdeConnectMenu.implicitHeight)
             }
+          }
+
+          QQC2.ToolButton {
+            id: customActionsBtn
+            visible: appSettings.hasEnabledCustomActions
+            icon.name: "utilities-terminal"
+            display: QQC2.AbstractButton.IconOnly
+            enabled: shelfWindow.model.count > 0 && !shelfWindow.actions.busy
+            QQC2.ToolTip.visible: hovered
+            QQC2.ToolTip.text: qsTr("Custom Actions")
+            onClicked: customActionsMenu.popup(customActionsBtn, 0, -customActionsMenu.implicitHeight)
           }
 
           Item { Layout.fillWidth: true }
