@@ -7,7 +7,7 @@ Window {
   id: shelfWindow
 
   width: 348
-  height: expandedList ? Math.min(480, 200 + Math.max(1, shelfModel.count) * 54) : 276
+  height: expandedList ? Math.min(460, Math.max(220, 118 + shelfModel.count * 53)) : 276
   visible: false
   color: "transparent"
   flags: Qt.FramelessWindowHint | Qt.Tool | Qt.WindowStaysOnTopHint
