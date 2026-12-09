@@ -13,6 +13,12 @@ Kirigami.ApplicationWindow {
   minimumHeight: 480
   visible: false
 
+  onVisibleChanged: {
+    if (visible) {
+      appSettings.refreshAutostartState()
+    }
+  }
+
   onClosing: function(close) {
     close.accepted = false
     settingsWindow.hide()
@@ -31,6 +37,18 @@ Kirigami.ApplicationWindow {
 
     Kirigami.FormLayout {
       width: parent.width
+
+      Kirigami.Separator {
+        Kirigami.FormData.isSection: true
+        Kirigami.FormData.label: qsTr("General")
+      }
+
+      QQC2.CheckBox {
+        Kirigami.FormData.label: qsTr("Autostart:")
+        text: qsTr("Start KDropShelf automatically at login")
+        checked: appSettings.autostart
+        onToggled: appSettings.autostart = checked
+      }
 
       Kirigami.Separator {
         Kirigami.FormData.isSection: true

@@ -7,6 +7,9 @@
 class AppSettings : public QObject {
   Q_OBJECT
 
+  // General
+  Q_PROPERTY(bool autostart READ autostart WRITE setAutostart NOTIFY autostartChanged)
+
   // Trigger 1: KGlobalAccel
   Q_PROPERTY(bool enableGlobalShortcut READ enableGlobalShortcut WRITE setEnableGlobalShortcut NOTIFY enableGlobalShortcutChanged)
   Q_PROPERTY(bool autoSummonOnClipboard READ autoSummonOnClipboard WRITE setAutoSummonOnClipboard NOTIFY autoSummonOnClipboardChanged)
@@ -45,6 +48,11 @@ public:
   explicit AppSettings(const QString &configName = QStringLiteral("kdropshelfrc"),
                        bool syncKWinOnSave = true,
                        QObject *parent = nullptr);
+
+  bool autostart() const { return m_autostart; }
+  void setAutostart(bool value);
+  Q_INVOKABLE void refreshAutostartState();
+  void setAutostartOverrideForTesting(const QString &autostartDir, bool forceXdgFallback = true);
 
   bool enableGlobalShortcut() const { return m_enableGlobalShortcut; }
   void setEnableGlobalShortcut(bool value);
@@ -122,6 +130,7 @@ public:
   Q_INVOKABLE void openGlobalShortcutsKcm();
 
 Q_SIGNALS:
+  void autostartChanged();
   void enableGlobalShortcutChanged();
   void autoSummonOnClipboardChanged();
   void enableCursorShakeChanged();
@@ -152,9 +161,17 @@ private:
   void load();
   void save();
   void syncKWinShakeConfig();
+  bool hasSystemdUserUnit() const;
+  QString autostartDesktopPath() const;
+  bool isXdgAutostartEnabled() const;
+  bool writeXdgAutostartFile() const;
+  void removeXdgAutostartFile() const;
 
   KSharedConfig::Ptr m_config;
   bool m_syncKWinOnSave = true;
+  QString m_autostartDirOverride;
+  bool m_forceXdgAutostartForTesting = false;
+  bool m_autostart = false;
 
   bool m_enableGlobalShortcut = true;
   bool m_autoSummonOnClipboard = false;

@@ -13,6 +13,7 @@ KDropShelf is a native KDE Plasma 6 Wayland floating drag-and-drop staging shelf
 - **LayerShellQt Screen-Edge Hot-Strip**: Thin transparent `LayerOverlay` strip anchored to `right`, `left`, or `top` (`edgeStripWidthPx`, default 10px, `exclusiveZone = -1`) with a QML `DropArea` and configurable hover dwell timer (`edgeHoverDwellMs`, default 260ms).
 - **System Tray (`KStatusNotifierItem`)**: Native Plasma tray icon with left-click toggle and context menu (*Toggle Shelf*, *Paste from Clipboard*, *Clear Shelf*, *Settings…*, *Quit*).
 - **CLI & Dolphin Integration**: `kdropshelf --add <files...>`, `--toggle`, `--show`, `--hide`, `--summon X,Y`, `--settings` forward to the running daemon via D-Bus. Dolphin right-click service menu (`Send to KDropShelf`) invokes `kdropshelf --add %F`.
+- **Autostart at Login**: Settings exposes a live-synced Autostart toggle managing `kdropshelf.service` via `systemctl --user enable/disable` when installed (removing any stale XDG autostart file to prevent double-launch) and falling back to `~/.config/autostart/org.kde.kdropshelf.desktop` otherwise; preserved across Reset Defaults.
 
 ### 2.2 Shelf Window Behavior
 - Supports multiple independent floating `LayerShellQt` shelf windows (`LayerOverlay`, `AnchorTop | AnchorLeft`, `KeyboardInteractivityOnDemand`, `exclusiveZone = -1`), spawned via the `+` header button, tray menu, or `--new-shelf` / D-Bus `NewShelf`.

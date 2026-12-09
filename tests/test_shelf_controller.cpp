@@ -217,6 +217,39 @@ private Q_SLOTS:
       QVERIFY(!QDir(QDir(stateDir).filePath(QStringLiteral("blobs"))).exists());
     }
   }
+
+  void testAutostartXdgFallbackAndResetDefaults() {
+    QTemporaryDir workDir;
+    QVERIFY(workDir.isValid());
+    const QString autostartDir = workDir.filePath(QStringLiteral("autostart"));
+    const QString desktopPath = QDir(autostartDir).filePath(QStringLiteral("org.kde.kdropshelf.desktop"));
+
+    AppSettings settings(workDir.filePath(QStringLiteral("testrc")), false);
+    settings.setAutostartOverrideForTesting(autostartDir, true);
+
+    QVERIFY(!settings.autostart());
+    QVERIFY(!QFile::exists(desktopPath));
+
+    settings.setAutostart(true);
+    QVERIFY(settings.autostart());
+    QVERIFY(QFile::exists(desktopPath));
+
+    QFile desktopFile(desktopPath);
+    QVERIFY(desktopFile.open(QIODevice::ReadOnly | QIODevice::Text));
+    const QString content = QString::fromUtf8(desktopFile.readAll());
+    QVERIFY(content.contains(QStringLiteral("[Desktop Entry]")));
+    QVERIFY(content.contains(QStringLiteral("Exec=")));
+    QVERIFY(!content.contains(QStringLiteral("--toggle")));
+
+    // Reset Defaults must preserve the user's Autostart setting
+    settings.resetDefaults();
+    QVERIFY(settings.autostart());
+    QVERIFY(QFile::exists(desktopPath));
+
+    settings.setAutostart(false);
+    QVERIFY(!settings.autostart());
+    QVERIFY(!QFile::exists(desktopPath));
+  }
 };
 
 QTEST_MAIN(TestShelfController)
