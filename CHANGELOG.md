@@ -2,6 +2,29 @@
 
 All notable changes to **KDropShelf** are documented in this file.
 
+## [v0.1.2] - 2026-12-09
+
+### Added
+- **Multi-Shelf Support (Named Independent Shelves)**: Spawn additional independent floating `LayerShellQt` shelves via the `+` header button, tray menu, `--new-shelf`, or D-Bus `NewShelf`; double-click any shelf title to rename it inline; unified `Toggle` hides and restores all visible shelves together.
+- **Drag-Out Modes (Copy vs. Move + Auto-Clear)**: Configurable default drag action (`Copy` or `Move`) with an icon-only bottom-bar toggle, `Shift`-modifier flip during drag, optional **Auto-clear after drag-out**, and automatic removal of moved items on `Qt::MoveAction`.
+- **Inline Text Snippet Editor & Save as File**: Per-row edit button (`document-edit`) opens an inline multi-line editor inside the shelf with one-click **Save**, **Save .txt**, and **Save .md** (stages the saved file right alongside the snippet).
+- **Quick Image Actions**: Zero-dependency Qt 6 `QImageReader`/`QImageWriter` actions to convert staged images to **PNG**, **JPEG**, or **WebP**, **Shrink for Chat** (max 1600px), or **Strip EXIF metadata** per-row or in batch (non-destructive copies in the shelf's staging folder).
+- **Batch Rename**: Non-destructive inline batch rename panel with live preview, prefix, suffix, sequential numbering, and clean-filename normalization.
+- **Temporary LAN HTTP Share with QR Code**: One-click ephemeral `QTcpServer` with a random 8-character URL token (`/s/<token>/`) and built-in pure-C++ scannable QR code so phones/laptops on the same Wi-Fi can download staged files; auto-stops on clear or close.
+- **Custom Action Hook**: Configurable shell command in Settings (`%F` = all shell-quoted paths, `%f` = first path) triggered from the shelf's **Share** menu, with automatic clipboard copy when stdout returns an `http(s)://` URL.
+- **Optional Session Persistence**: Opt-in **Restore shelves and staged items across restarts** toggle in Settings (off by default) storing shelves and temp blobs in `$XDG_STATE_HOME/kdropshelf/` and purging immediately when disabled.
+- **Full Keyboard Navigation & Shortcuts**: `Ctrl+V` paste, `Ctrl+C` copy selected/all, `Up`/`Down` list navigation with selection highlight, `Enter` activate/expand, `Delete` remove (`Ctrl+Shift+Delete` clear all), `Tab`/`Ctrl+L` toggle list, `Ctrl+N` new shelf, `Space` Quick Look, and `Esc` dismiss/hide.
+- **Plasma 6 Panel Widget (Plasmoid), Clipboard Watch & Global Paste Hotkey**: Pure-QML Plasma 6 panel applet (`org.kde.kdropshelf.applet`) with click-to-toggle, direct drag-and-drop staging onto the panel icon, and quick actions; global `Meta+Shift+V` hotkey; opt-in **Clipboard watch** (`autoSummonOnClipboard`) observing `QClipboard` + Klipper D-Bus; `--paste` and `--clear` CLI flags.
+- **Quick Inline Preview (Spacebar / Quick Look)**: Press `Space` or click the per-row `quickview` button to inspect staged images (`W × H`), text snippets & text/code files (up to 64 KiB), PDFs (Page 1 via `pdftoppm`), or file/folder/URL metadata right inside the shelf with `Left`/`Right` stepping.
+- **Autostart at Login in Settings**: Live-synced **General → Autostart** toggle managing `kdropshelf.service` via `systemctl --user enable/disable` when installed (cleaning up stale XDG entries to prevent double-launch) with `~/.config/autostart/org.kde.kdropshelf.desktop` fallback; preserved across **Reset Defaults**.
+
+### Fixed
+- **Spacebar Quick Look focus reliability**: Bound `Space` via a window-level `Shortcut` (yielding only to inline text inputs) and restored card focus on window show/activate so clicked `ToolButton`s never steal `Space`.
+- **Wayland clipboard watch deduplication & live refresh**: Deduplicated stale background `QClipboard` values with Klipper `getClipboardContents` fallback and forced surface updates on visible shelves whenever items are staged.
+- **LAN Share overlay layout**: Increased `ShelfWindow` height for the LAN Share QR panel with dynamic toast headroom so **Copy URL** and **Stop Share** never overlap notifications.
+- **Icon-only Copy/Move toggle**: Kept the bottom-bar Copy/Move drag-out toggle compact and icon-only.
+- **Debian/Ubuntu `.deb` runtime dependencies**: Added `libqt6network6` to `DEBIAN/control` for the new `Qt6::Network` LAN HTTP Share server.
+
 ## [v0.1.1] - 2026-12-09
 
 ### Fixed

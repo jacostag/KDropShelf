@@ -1,32 +1,62 @@
 # KDropShelf — KDE Plasma 6 Floating Staging Shelf
 
-A native **Dropover-style floating drag-and-drop staging shelf** built for **KDE Plasma 6 Wayland** using **C++20**, **Qt 6**, **Kirigami 6**, **LayerShellQt**, **KGlobalAccel**, **KWindowEffects**, **KStatusNotifierItem**, and **KWin 6 scripting**.
+A native **Dropover-style floating drag-and-drop staging shelf** built for **KDE Plasma 6 Wayland** using **C++20**, **Qt 6**, **Kirigami 6**, **LayerShellQt**, **KGlobalAccel**, **KWindowEffects**, **KStatusNotifierItem**, **Plasma 6 Plasmoid**, and **KWin 6 scripting**.
 
 ## Screenshots
 
-| Empty Shelf | Stacked Deck View | Expanded Item List | Kirigami 6 Settings |
-| :---: | :---: | :---: | :---: |
-| ![Empty Shelf](assets/screenshots/shelf_empty.png) | ![Stacked Deck View](assets/screenshots/shelf_deck.png) | ![Expanded Item List](assets/screenshots/shelf_list.png) | ![Kirigami 6 Settings](assets/screenshots/settings.png) |
+| Empty Shelf | Stacked Deck View | Expanded Item List |
+| :---: | :---: | :---: |
+| ![Empty Shelf](assets/screenshots/shelf_empty.png) | ![Stacked Deck View](assets/screenshots/shelf_deck.png) | ![Expanded Item List](assets/screenshots/shelf_list.png) |
+
+| Quick Inline Preview (Spacebar) | LAN HTTP QR Share | Kirigami 6 Settings |
+| :---: | :---: | :---: |
+| ![Quick Inline Preview](assets/screenshots/shelf_preview.png) | ![LAN HTTP QR Share](assets/screenshots/shelf_lan_share.png) | ![Kirigami 6 Settings](assets/screenshots/settings.png) |
 
 ## Features
 
-- **Three native Wayland summoning triggers** (all toggleable live in Settings):
-  - **Global Hotkey (`KGlobalAccel`)**: `Meta+Shift+D` (editable in Plasma System Settings → Shortcuts)
+- **Native Wayland Summoning & Plasma 6 Integration** (all toggleable live in Settings):
+  - **Global Hotkeys (`KGlobalAccel`)**: `Meta+Shift+D` (toggle shelf) and `Meta+Shift+V` (send clipboard directly to shelf), editable in Plasma System Settings → Shortcuts
   - **KWin 6 Cursor Shake**: Rapidly shake the mouse cursor horizontally or vertically to summon the shelf right beside the pointer
   - **Screen-Edge Hot-Strip (`LayerShellQt`)**: Drag files to the Right, Left, or Top screen edge to reveal the shelf
-- **Smart Placement & Smooth Repositioning**:
+  - **Plasma 6 Panel Widget (`org.kde.kdropshelf.applet`)**: Add KDropShelf to your Plasma panel for click-to-toggle, direct drag-and-drop staging onto the panel icon, and quick actions
+  - **Opt-in Clipboard Watch**: Automatically stage and summon the shelf when copying to clipboard (`QClipboard` + Klipper D-Bus)
+  - **System Tray (`KStatusNotifierItem`) & Autostart at Login**: Live-synced Autostart toggle in Settings (`kdropshelf.service` systemd user unit with `~/.config/autostart` fallback)
+- **Multi-Shelf & Smart Placement**:
+  - **Multiple Named Shelves**: Spawn independent floating shelves via `+`, tray menu, or `--new-shelf`; double-click any shelf title to rename inline
   - **Always appear next to mouse cursor** (configurable, enabled by default — automatically flips left near the right screen edge)
-  - Drag the header bar (or empty shelf body) to reposition anywhere on screen; remembers your placement when cursor-placement is disabled
-  - Frosted Breeze/Kirigami styling with KWin blur-behind (`KWindowEffects`) and pin-open mode
-- **System Tray (`KStatusNotifierItem`)**: Quick toggle, paste from clipboard, clear shelf, and Settings dialog
-- **Built-in Quick Actions**:
-  - Multi-item or single-item native Wayland `QDrag` drag-out (pasted text snippets drag out strictly as plain text, never temp file paths)
-  - One-click **Copy text** button & double-click copy on text rows
-  - Async **Quick Archive** (`.tar.zst` with configurable Zstd level, or `.zip`)
-  - **Copy Paths** (newline-separated, POSIX shell-quoted, or `file://` URI list)
-  - **Paste from Clipboard** (files, screenshots/images, URLs, and plain text)
-  - **KDE Connect Share** (device picker menu or auto-send to first reachable device)
-  - **Dolphin Service Menu**: Right-click files in Dolphin → *Send to KDropShelf*
+  - Drag the header bar (or empty shelf body) to reposition anywhere on screen; optional **Session Persistence** across restarts
+  - Frosted Breeze/Kirigami styling with KWin blur-behind (`KWindowEffects`), pin-open mode, and full **Keyboard Navigation** (`Ctrl+V`, `Ctrl+C`, `Up`/`Down`, `Enter`, `Delete`, `Tab`/`Ctrl+L`, `Ctrl+N`, `Space`, `Esc`)
+- **Built-in Quick Actions & Staging Tools**:
+  - **Copy / Move Drag-Out Modes**: Icon-only bottom-bar toggle, `Shift`-modifier flip during Wayland `QDrag`, and optional **Auto-clear after drag-out** (pasted text snippets drag out strictly as plain text, never temp file paths)
+  - **Quick Inline Preview (Spacebar / Quick Look)**: Press `Space` or click the eye icon to preview images (`W × H`), text/code files, PDFs (Page 1 via `pdftoppm`), or file/folder/URL metadata with `Left`/`Right` stepping
+  - **Inline Text Snippet Editor**: Edit staged text snippets directly inside the shelf, copy with one click, or save as `.txt` / `.md`
+  - **Quick Image Actions**: One-click Convert to **PNG / JPEG / WebP**, **Shrink for Chat** (max 1600px), or **Strip EXIF metadata** (zero extra dependencies)
+  - **Batch Rename**: Non-destructive prefix, suffix, sequential numbering, and filename normalization with live preview
+  - **Temporary LAN HTTP Share (QR Code)**: Ephemeral local download page with a random URL token and scannable QR code for phones/laptops on the same Wi-Fi
+  - **Async Quick Archive** (`.tar.zst` with configurable Zstd level, or `.zip`), **Copy Paths** (`newline` / `quoted` / `uri`), **KDE Connect Share**, **Custom Action Command**, and **Dolphin Service Menu** (*Send to KDropShelf*)
+
+## Custom Action Command
+
+In **Settings → Quick Actions**, you can configure a **Custom action label** and **Custom action command** that appears in the shelf's **Share** menu:
+
+1. KDropShelf materializes all staged items (including clipboard images and text snippets) to local paths.
+2. Placeholders are replaced with safely POSIX single-quoted paths:
+   - `%F` — **all** staged file paths, space-separated (e.g. `'/tmp/a.png' '/tmp/b.pdf'`)
+   - `%f` — the **first** staged file path (e.g. `'/tmp/a.png'`)
+3. The command runs asynchronously via `/bin/sh -c "<command>"`.
+4. If the command exits `0` and prints an `http://` or `https://` URL to stdout, KDropShelf **automatically copies the URL to your clipboard** and shows a toast; otherwise it displays stdout (or stderr on failure).
+
+### Examples
+
+| Use case | Label | Command |
+| :--- | :--- | :--- |
+| **Upload first file to 0x0.st** (auto-copies link) | `Upload to 0x0.st` | `curl -sF file=@%f https://0x0.st` |
+| **Upload via rclone** (Nextcloud / S3 / Drive) | `Upload to Cloud` | `rclone copy %F remote:DropShelf/` |
+| **Optimize PNG/JPEG images in place** | `Optimize Images` | `for f in %F; do magick "$f" -strip -quality 82 "$f"; done && echo "Optimized"` |
+| **Send all files over `scp`** | `SCP to Server` | `scp %F user@myserver:~/inbox/ && echo "Uploaded to server"` |
+| **Open staged files in Kate** | `Open in Kate` | `kate %F` |
+| **Compute SHA-256 checksums & copy** | `Copy SHA-256` | `sha256sum %F \| wl-copy && echo "SHA-256 copied"` |
+| **Run your own script** | `My Workflow` | `~/bin/process-drop.sh %F` |
 
 ## Installation
 
@@ -34,20 +64,20 @@ A native **Dropover-style floating drag-and-drop staging shelf** built for **KDE
 
 Ready-to-install precompiled Linux packages are published automatically on the **[KDropShelf Latest Release](https://github.com/jacostag/KDropShelf/releases/latest)** page:
 
-- **Precompiled Binary Bundle**: `kdropshelf-0.1.1-linux-x86_64-bin.tar.gz`
-- **Universal Tarball**: `kdropshelf-0.1.1-linux-x86_64.tar.gz`
-- **Arch Linux (`kdropshelf` & `kdropshelf-bin`)**: `kdropshelf-0.1.1-1-x86_64.pkg.tar.zst` / `kdropshelf-bin-0.1.1-1-x86_64.pkg.tar.zst`
-- **Fedora**: `kdropshelf-0.1.1-1.*.x86_64.rpm`
-- **Debian Trixie**: `kdropshelf-0.1.1-debian-trixie-amd64.deb`
-- **Ubuntu 25.04**: `kdropshelf-0.1.1-ubuntu-25.04-amd64.deb`
+- **Precompiled Binary Bundle**: `kdropshelf-0.1.2-linux-x86_64-bin.tar.gz`
+- **Universal Tarball**: `kdropshelf-0.1.2-linux-x86_64.tar.gz`
+- **Arch Linux (`kdropshelf` & `kdropshelf-bin`)**: `kdropshelf-0.1.2-1-x86_64.pkg.tar.zst` / `kdropshelf-bin-0.1.2-1-x86_64.pkg.tar.zst`
+- **Fedora**: `kdropshelf-0.1.2-1.*.x86_64.rpm`
+- **Debian Trixie**: `kdropshelf-0.1.2-debian-trixie-amd64.deb`
+- **Ubuntu 25.04**: `kdropshelf-0.1.2-ubuntu-25.04-amd64.deb`
 
 Visit the **[Releases](https://github.com/jacostag/KDropShelf/releases/latest)** tab of this repository to download the package for your distribution.
 
 ### Precompiled Binary Bundle / Universal Tarball (`.tar.gz`)
 
 ```bash
-tar -xzf kdropshelf-0.1.1-linux-x86_64-bin.tar.gz
-cd kdropshelf-0.1.1-linux-x86_64-bin
+tar -xzf kdropshelf-0.1.2-linux-x86_64-bin.tar.gz
+cd kdropshelf-0.1.2-linux-x86_64-bin
 sudo ./install.sh
 ```
 
@@ -64,7 +94,7 @@ To uninstall later, run `sudo ./uninstall.sh` from the extracted directory.
 Install the prebuilt package from GitHub Releases (no compilation needed):
 
 ```bash
-sudo pacman -U kdropshelf-bin-0.1.1-1-x86_64.pkg.tar.zst
+sudo pacman -U kdropshelf-bin-0.1.2-1-x86_64.pkg.tar.zst
 ```
 
 Or build from source locally using `packaging/PKGBUILD`:
@@ -79,7 +109,7 @@ makepkg -si
 Install the prebuilt RPM from GitHub Releases:
 
 ```bash
-sudo dnf install ./kdropshelf-0.1.1-*.x86_64.rpm
+sudo dnf install ./kdropshelf-0.1.2-*.x86_64.rpm
 ```
 
 ### Debian / Ubuntu (`.deb`)
@@ -88,13 +118,15 @@ Install the prebuilt `.deb` package for your release from GitHub Releases:
 
 ```bash
 # Debian Trixie
-sudo apt install ./kdropshelf-0.1.1-debian-trixie-amd64.deb
+sudo apt install ./kdropshelf-0.1.2-debian-trixie-amd64.deb
 
 # Ubuntu 25.04
-sudo apt install ./kdropshelf-0.1.1-ubuntu-25.04-amd64.deb
+sudo apt install ./kdropshelf-0.1.2-ubuntu-25.04-amd64.deb
 ```
 
 ## Enable Background Service & KWin 6 Script
+
+You can enable autostart directly inside **KDropShelf Settings → General → Autostart**, or from the terminal:
 
 ```bash
 systemctl --user daemon-reload
@@ -102,7 +134,7 @@ systemctl --user enable --now kdropshelf
 qdbus6 org.kde.KWin /KWin reconfigure
 ```
 
-Press `Meta+Shift+D`, shake your mouse cursor rapidly, drag files to the screen edge, or click the **KDropShelf** system tray icon to summon the shelf.
+Press `Meta+Shift+D`, press `Meta+Shift+V` to send clipboard items, shake your mouse cursor rapidly, drag files to the screen edge, or click the **KDropShelf** panel widget / system tray icon to summon the shelf.
 
 ## Build from Source
 
@@ -132,6 +164,9 @@ kdropshelf --show
 kdropshelf --hide
 kdropshelf --summon 640,400
 kdropshelf --add /path/to/file1.png /path/to/file2.pdf
+kdropshelf --paste
+kdropshelf --clear
+kdropshelf --new-shelf "Slides"
 kdropshelf --settings
 
 # Or directly via Session D-Bus:

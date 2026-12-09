@@ -285,7 +285,7 @@ jobs:
           Priority: optional
           Architecture: amd64
           Maintainer: jacostag <5092159+jacostag@users.noreply.github.com>
-          Depends: libqt6core6t64 | libqt6core6, libqt6gui6, libqt6widgets6, libqt6qml6, libqt6quick6, libqt6dbus6, liblayershellqtinterface6, libkf6globalaccel6, libkf6i18n6, libkf6coreaddons6, libkf6configcore6, libkf6windowsystem6, libkf6statusnotifieritem6, qml6-module-org-kde-kirigami
+          Depends: libqt6core6t64 | libqt6core6, libqt6gui6, libqt6widgets6, libqt6qml6, libqt6quick6, libqt6dbus6, libqt6network6, liblayershellqtinterface6, libkf6globalaccel6, libkf6i18n6, libkf6coreaddons6, libkf6configcore6, libkf6windowsystem6, libkf6statusnotifieritem6, qml6-module-org-kde-kirigami
           Description: Dropover-style floating drag-and-drop shelf for KDE Plasma 6 Wayland
            Native KDE Plasma 6 Wayland floating staging shelf with KGlobalAccel,
            KWin 6 cursor shake, LayerShellQt screen-edge strip, and KDE Connect sharing.
@@ -340,7 +340,7 @@ jobs:
           Priority: optional
           Architecture: amd64
           Maintainer: jacostag <5092159+jacostag@users.noreply.github.com>
-          Depends: libqt6core6t64 | libqt6core6, libqt6gui6, libqt6widgets6, libqt6qml6, libqt6quick6, libqt6dbus6, liblayershellqtinterface6, libkf6globalaccel6, libkf6i18n6, libkf6coreaddons6, libkf6configcore6, libkf6windowsystem6, libkf6statusnotifieritem6, qml6-module-org-kde-kirigami
+          Depends: libqt6core6t64 | libqt6core6, libqt6gui6, libqt6widgets6, libqt6qml6, libqt6quick6, libqt6dbus6, libqt6network6, liblayershellqtinterface6, libkf6globalaccel6, libkf6i18n6, libkf6coreaddons6, libkf6configcore6, libkf6windowsystem6, libkf6statusnotifieritem6, qml6-module-org-kde-kirigami
           Description: Dropover-style floating drag-and-drop shelf for KDE Plasma 6 Wayland
            Native KDE Plasma 6 Wayland floating staging shelf with KGlobalAccel,
            KWin 6 cursor shake, LayerShellQt screen-edge strip, and KDE Connect sharing.
