@@ -109,6 +109,7 @@ jobs:
           license=('GPL-3.0-or-later')
           provides=('kdropshelf')
           conflicts=('kdropshelf')
+          options=('!debug')
           depends=('qt6-base' 'qt6-declarative' 'layer-shell-qt' 'kglobalaccel' 'ki18n' 'kcoreaddons' 'kconfig' 'kwindowsystem' 'kstatusnotifieritem' 'kirigami')
           optdepends=('kdeconnect: share staged shelf items to paired devices' 'tar: create .tar.zst archives' 'zstd: Zstandard compression' 'zip: create .zip archives')
           source=("kdropshelf-${VERSION}-linux-x86_64.tar.gz")

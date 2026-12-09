@@ -13,6 +13,45 @@
 #include <QScreen>
 #include <algorithm>
 
+namespace {
+
+template<typename LayerWin>
+void setLayerActiveScreen(LayerWin *layer, bool enabled) {
+  if constexpr (requires { layer->setWantsToBeOnActiveScreen(enabled); }) {
+    layer->setWantsToBeOnActiveScreen(enabled);
+  }
+}
+
+template<typename LayerWin>
+void setLayerScreen(LayerWin *layer, QWindow *window, QScreen *screen) {
+  if (window && screen) {
+    window->setScreen(screen);
+  }
+  if constexpr (requires { layer->setScreen(screen); }) {
+    if (screen) {
+      layer->setScreen(screen);
+    } else {
+      setLayerActiveScreen(layer, true);
+    }
+  }
+}
+
+template<typename LayerWin>
+void setLayerActivateOnShow(LayerWin *layer, bool activate) {
+  if constexpr (requires { layer->setActivateOnShow(activate); }) {
+    layer->setActivateOnShow(activate);
+  }
+}
+
+template<typename LayerWin>
+void setLayerDesiredSize(LayerWin *layer, const QSize &size) {
+  if constexpr (requires { layer->setDesiredSize(size); }) {
+    layer->setDesiredSize(size);
+  }
+}
+
+} // namespace
+
 ShelfController::ShelfController(AppSettings *settings, ShelfModel *model, QObject *parent)
   : QObject(parent)
   , m_settings(settings)
@@ -85,7 +124,7 @@ void ShelfController::configureShelfSurface() {
   layer->setExclusiveZone(-1);
   layer->setCloseOnDismissed(false);
   layer->setScope(QStringLiteral("kdropshelf-shelf"));
-  layer->setWantsToBeOnActiveScreen(true);
+  setLayerActiveScreen(layer, true);
 }
 
 void ShelfController::configureEdgeSurface() {
@@ -113,10 +152,10 @@ void ShelfController::configureEdgeSurface() {
     layer->setLayer(LayerShellQt::Window::LayerOverlay);
     layer->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityNone);
     layer->setExclusiveZone(-1);
-    layer->setActivateOnShow(false);
+    setLayerActivateOnShow(layer, false);
     layer->setCloseOnDismissed(false);
     layer->setScope(QStringLiteral("kdropshelf-edge"));
-    layer->setWantsToBeOnActiveScreen(true);
+    setLayerActiveScreen(layer, true);
 
     LayerShellQt::Window::Anchors anchors;
     if (anchor == QStringLiteral("left")) {
@@ -139,10 +178,10 @@ void ShelfController::configureEdgeSurface() {
     const QRect geom = primary ? primary->geometry() : QRect(0, 0, 1920, 1080);
     if (isTop) {
       m_edgeWindow->resize(geom.width(), stripPx);
-      layer->setDesiredSize(QSize(0, stripPx));
+      setLayerDesiredSize(layer, QSize(0, stripPx));
     } else {
       m_edgeWindow->resize(stripPx, geom.height());
-      layer->setDesiredSize(QSize(stripPx, 0));
+      setLayerDesiredSize(layer, QSize(stripPx, 0));
     }
 
     m_edgeWindow->show();
@@ -178,11 +217,7 @@ void ShelfController::applyShelfMargins(const QMargins &margins, QScreen *screen
 
   if (isWayland()) {
     auto *layer = LayerShellQt::Window::get(m_shelfWindow);
-    if (screen) {
-      layer->setScreen(screen);
-    } else {
-      layer->setWantsToBeOnActiveScreen(true);
-    }
+    setLayerScreen(layer, m_shelfWindow, screen);
     layer->setMargins(margins);
   } else {
     const QRect geom = screen ? screen->availableGeometry() : QRect(0, 0, 1920, 1080);
@@ -210,7 +245,7 @@ void ShelfController::summonAt(int globalX, int globalY, bool activate) {
 
   if (isWayland()) {
     auto *layer = LayerShellQt::Window::get(m_shelfWindow);
-    layer->setActivateOnShow(activate);
+    setLayerActivateOnShow(layer, activate);
   }
 
   applyShelfMargins(margins, screen);
