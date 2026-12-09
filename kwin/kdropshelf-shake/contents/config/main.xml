@@ -8,6 +8,9 @@
     <entry name="enabled" type="Bool">
       <default>true</default>
     </entry>
+    <entry name="trackCursor" type="Bool">
+      <default>true</default>
+    </entry>
     <entry name="reversals" type="Int">
       <default>4</default>
     </entry>

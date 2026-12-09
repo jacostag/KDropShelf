@@ -15,6 +15,7 @@ KDropShelf is a native KDE Plasma 6 Wayland floating drag-and-drop staging shelf
 ### 2.2 Shelf Window Behavior
 - Single floating `LayerShellQt` overlay window (`LayerOverlay`, `AnchorTop | AnchorLeft`, `KeyboardInteractivityOnDemand`, `exclusiveZone = -1`).
 - Multi-monitor clamping: coordinates are clamped to the target `QScreen::availableGeometry()` so the shelf never spawns off-screen.
+- Configurable **Always appear next to mouse cursor** placement (default enabled): spawns `+24px` to the right of the cursor (automatically flipping left near the right screen edge) using KWin 6 cursor coordinates synced over D-Bus; when disabled, restores the last dragged position.
 - Freely repositionable by dragging its header bar (or empty drop area when no items are staged) with frame-synced `LayerShellQt::Window::setMargins` + surface commits; remembers its custom position when hiding and re-showing via shortcut or tray.
 - Pinnable (disables auto-hide) and optional auto-hide after outbound drag completes.
 - Native Breeze/Kirigami 6 styling with frosted translucency and KWin blur-behind (`KWindowEffects::enableBlurBehind`), compact stacked-card deck view + expandable item list.
@@ -40,6 +41,7 @@ KDropShelf is a native KDE Plasma 6 Wayland floating drag-and-drop staging shelf
 - Interface: `org.kde.kdropshelf.Shelf`
 - Methods:
   - `SummonAt(int x, int y)`
+  - `UpdateCursorPos(int x, int y)`
   - `Toggle()`
   - `Show()`
   - `Hide()`

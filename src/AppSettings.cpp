@@ -35,6 +35,7 @@ void AppSettings::load() {
   m_edgeHoverDwellMs = std::clamp(triggers.readEntry(QStringLiteral("EdgeHoverDwellMs"), 260), 50, 1500);
 
   const KConfigGroup shelf = m_config->group(QStringLiteral("Shelf"));
+  m_spawnNearCursor = shelf.readEntry(QStringLiteral("SpawnNearCursor"), true);
   m_autoHideAfterDragOut = shelf.readEntry(QStringLiteral("AutoHideAfterDragOut"), true);
   m_enableBlur = shelf.readEntry(QStringLiteral("EnableBlur"), true);
   m_pinned = shelf.readEntry(QStringLiteral("Pinned"), false);
@@ -63,6 +64,7 @@ void AppSettings::save() {
   triggers.writeEntry(QStringLiteral("EdgeHoverDwellMs"), m_edgeHoverDwellMs);
 
   KConfigGroup shelf = m_config->group(QStringLiteral("Shelf"));
+  shelf.writeEntry(QStringLiteral("SpawnNearCursor"), m_spawnNearCursor);
   shelf.writeEntry(QStringLiteral("AutoHideAfterDragOut"), m_autoHideAfterDragOut);
   shelf.writeEntry(QStringLiteral("EnableBlur"), m_enableBlur);
   shelf.writeEntry(QStringLiteral("Pinned"), m_pinned);
@@ -84,10 +86,11 @@ void AppSettings::syncKWinShakeConfig() {
 
   auto kwinCfg = KSharedConfig::openConfig(QStringLiteral("kwinrc"));
   KConfigGroup plugins = kwinCfg->group(QStringLiteral("Plugins"));
-  plugins.writeEntry(QStringLiteral("kdropshelf-shakeEnabled"), m_enableCursorShake);
+  plugins.writeEntry(QStringLiteral("kdropshelf-shakeEnabled"), m_enableCursorShake || m_spawnNearCursor);
 
   KConfigGroup scriptCfg = kwinCfg->group(QStringLiteral("Script-kdropshelf-shake"));
   scriptCfg.writeEntry(QStringLiteral("enabled"), m_enableCursorShake);
+  scriptCfg.writeEntry(QStringLiteral("trackCursor"), m_spawnNearCursor);
   scriptCfg.writeEntry(QStringLiteral("reversals"), m_shakeReversals);
   scriptCfg.writeEntry(QStringLiteral("windowMs"), m_shakeWindowMs);
   scriptCfg.writeEntry(QStringLiteral("minDistancePx"), m_shakeMinDistancePx);
@@ -198,6 +201,16 @@ void AppSettings::setEdgeHoverDwellMs(int value) {
   Q_EMIT edgeHoverDwellMsChanged();
 }
 
+void AppSettings::setSpawnNearCursor(bool value) {
+  if (m_spawnNearCursor == value) {
+    return;
+  }
+  m_spawnNearCursor = value;
+  save();
+  syncKWinShakeConfig();
+  Q_EMIT spawnNearCursorChanged();
+}
+
 void AppSettings::setAutoHideAfterDragOut(bool value) {
   if (m_autoHideAfterDragOut == value) {
     return;
@@ -290,6 +303,7 @@ void AppSettings::resetDefaults() {
   setEdgeAnchor(QStringLiteral("right"));
   setEdgeStripWidthPx(10);
   setEdgeHoverDwellMs(260);
+  setSpawnNearCursor(true);
   setAutoHideAfterDragOut(true);
   setEnableBlur(true);
   setPinned(false);

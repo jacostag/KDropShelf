@@ -23,6 +23,7 @@ class AppSettings : public QObject {
   Q_PROPERTY(int edgeHoverDwellMs READ edgeHoverDwellMs WRITE setEdgeHoverDwellMs NOTIFY edgeHoverDwellMsChanged)
 
   // Shelf Behavior
+  Q_PROPERTY(bool spawnNearCursor READ spawnNearCursor WRITE setSpawnNearCursor NOTIFY spawnNearCursorChanged)
   Q_PROPERTY(bool autoHideAfterDragOut READ autoHideAfterDragOut WRITE setAutoHideAfterDragOut NOTIFY autoHideAfterDragOutChanged)
   Q_PROPERTY(bool enableBlur READ enableBlur WRITE setEnableBlur NOTIFY enableBlurChanged)
   Q_PROPERTY(bool pinned READ pinned WRITE setPinned NOTIFY pinnedChanged)
@@ -66,6 +67,9 @@ public:
   int edgeHoverDwellMs() const { return m_edgeHoverDwellMs; }
   void setEdgeHoverDwellMs(int value);
 
+  bool spawnNearCursor() const { return m_spawnNearCursor; }
+  void setSpawnNearCursor(bool value);
+
   bool autoHideAfterDragOut() const { return m_autoHideAfterDragOut; }
   void setAutoHideAfterDragOut(bool value);
 
@@ -103,6 +107,7 @@ Q_SIGNALS:
   void edgeAnchorChanged();
   void edgeStripWidthPxChanged();
   void edgeHoverDwellMsChanged();
+  void spawnNearCursorChanged();
   void autoHideAfterDragOutChanged();
   void enableBlurChanged();
   void pinnedChanged();
@@ -130,6 +135,7 @@ private:
   QString m_edgeAnchor = QStringLiteral("right");
   int m_edgeStripWidthPx = 10;
   int m_edgeHoverDwellMs = 260;
+  bool m_spawnNearCursor = true;
   bool m_autoHideAfterDragOut = true;
   bool m_enableBlur = true;
   bool m_pinned = false;

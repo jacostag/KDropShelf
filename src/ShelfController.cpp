@@ -202,10 +202,15 @@ QMargins ShelfController::clampToScreen(const QPoint &cursorGlobalPos,
                                         const QSize &shelfSize,
                                         const QRect &screenAvailableGeom,
                                         int padding) {
+  constexpr int kCursorOffsetPx = 24;
   const int safeW = std::max(1, shelfSize.width());
   const int safeH = std::max(1, shelfSize.height());
 
-  const int localX = cursorGlobalPos.x() - screenAvailableGeom.x() - (safeW / 2);
+  const int cursorLocalX = cursorGlobalPos.x() - screenAvailableGeom.x();
+  int localX = cursorLocalX + kCursorOffsetPx;
+  if (localX + safeW + padding > screenAvailableGeom.width()) {
+    localX = cursorLocalX - safeW - kCursorOffsetPx;
+  }
   const int localY = cursorGlobalPos.y() - screenAvailableGeom.y() - 36;
 
   const int maxLeft = std::max(padding, screenAvailableGeom.width() - safeW - padding);
@@ -239,6 +244,11 @@ void ShelfController::applyShelfMargins(const QMargins &margins, QScreen *screen
     const QRect geom = screen ? screen->availableGeometry() : QRect(0, 0, 1920, 1080);
     m_shelfWindow->setPosition(geom.x() + margins.left(), geom.y() + margins.top());
   }
+}
+
+void ShelfController::updateCursorPos(int globalX, int globalY) {
+  m_lastCursorPos = QPoint(globalX, globalY);
+  m_hasCursorPos = true;
 }
 
 void ShelfController::summonAt(int globalX, int globalY, bool activate) {
@@ -298,6 +308,18 @@ void ShelfController::showShelf() {
 
   QScreen *screen = m_currentScreen ? m_currentScreen.data() : QGuiApplication::primaryScreen();
   if (!m_shelfWindow->isVisible()) {
+    if (m_settings && m_settings->spawnNearCursor()) {
+      if (m_hasCursorPos) {
+        summonAt(m_lastCursorPos.x(), m_lastCursorPos.y(), true);
+        return;
+      }
+      if (!isWayland()) {
+        const QPoint pos = QCursor::pos();
+        summonAt(pos.x(), pos.y(), true);
+        return;
+      }
+    }
+
     const QRect avail = screen ? screen->availableGeometry() : QRect(0, 0, 1920, 1080);
     const QSize size(
       m_shelfWindow->width() > 0 ? m_shelfWindow->width() : 340,

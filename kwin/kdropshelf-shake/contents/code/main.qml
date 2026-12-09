@@ -5,6 +5,7 @@ Item {
   id: root
 
   property bool enabled: KWin.readConfig("enabled", true)
+  property bool trackCursor: KWin.readConfig("trackCursor", true)
   property int requiredReversals: KWin.readConfig("reversals", 4)
   property int windowMs: KWin.readConfig("windowMs", 420)
   property int minDistancePx: KWin.readConfig("minDistancePx", 55)
@@ -12,17 +13,48 @@ Item {
 
   property real lastX: -1
   property real lastY: -1
+  property real pendingCursorX: -1
+  property real pendingCursorY: -1
   property int lastDirX: 0
   property real legDistance: 0
   property var reversalTimestamps: []
   property double lastTriggerMs: 0
 
+  function sendCursorPos(x, y) {
+    callDBus(
+      "org.kde.kdropshelf",
+      "/Shelf",
+      "org.kde.kdropshelf.Shelf",
+      "UpdateCursorPos",
+      Math.round(x),
+      Math.round(y)
+    )
+  }
+
   function reloadSettings() {
     enabled = KWin.readConfig("enabled", true)
+    trackCursor = KWin.readConfig("trackCursor", true)
     requiredReversals = KWin.readConfig("reversals", 4)
     windowMs = KWin.readConfig("windowMs", 420)
     minDistancePx = KWin.readConfig("minDistancePx", 55)
     cooldownMs = KWin.readConfig("cooldownMs", 700)
+  }
+
+  Component.onCompleted: {
+    if (root.trackCursor && workspace.cursorPos) {
+      root.sendCursorPos(workspace.cursorPos.x, workspace.cursorPos.y)
+    }
+  }
+
+  Timer {
+    id: cursorSyncTimer
+    interval: 75
+    repeat: false
+    onTriggered: {
+      if (root.trackCursor && root.pendingCursorX >= 0 && root.pendingCursorY >= 0) {
+        root.sendCursorPos(root.pendingCursorX, root.pendingCursorY)
+      }
+    }
   }
 
   Connections {
@@ -36,11 +68,20 @@ Item {
     target: workspace
 
     function onCursorPosChanged() {
+      const pos = workspace.cursorPos
+
+      if (root.trackCursor) {
+        root.pendingCursorX = pos.x
+        root.pendingCursorY = pos.y
+        if (!cursorSyncTimer.running) {
+          cursorSyncTimer.start()
+        }
+      }
+
       if (!root.enabled) {
         return
       }
 
-      const pos = workspace.cursorPos
       const now = Date.now()
 
       if (root.lastX < 0) {

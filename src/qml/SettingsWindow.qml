@@ -145,6 +145,13 @@ Kirigami.ApplicationWindow {
       }
 
       QQC2.CheckBox {
+        Kirigami.FormData.label: qsTr("Placement:")
+        text: qsTr("Always appear next to mouse cursor")
+        checked: appSettings.spawnNearCursor
+        onToggled: appSettings.spawnNearCursor = checked
+      }
+
+      QQC2.CheckBox {
         Kirigami.FormData.label: qsTr("Auto-hide:")
         text: qsTr("Hide shelf automatically after dragging items out")
         checked: appSettings.autoHideAfterDragOut

@@ -29,6 +29,7 @@ public:
   bool hasCustomPosition() const { return m_hasCustomPosition; }
 
   Q_INVOKABLE void summonAt(int globalX, int globalY, bool activate = false);
+  Q_INVOKABLE void updateCursorPos(int globalX, int globalY);
   Q_INVOKABLE void summonAtEdge(int localX, int localY);
   Q_INVOKABLE void showShelf();
   Q_INVOKABLE void hideShelf();
@@ -60,6 +61,8 @@ private:
   QPointer<QQuickWindow> m_settingsWindow;
   QMargins m_currentMargins{48, 48, 0, 0};
   QPointer<QScreen> m_currentScreen;
+  QPoint m_lastCursorPos;
+  bool m_hasCursorPos = false;
   bool m_hasCustomPosition = false;
   bool m_moveCommitPending = false;
   QTimer m_moveCommitFallbackTimer;

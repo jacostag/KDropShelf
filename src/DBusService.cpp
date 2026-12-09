@@ -30,6 +30,12 @@ void DBusService::SummonAt(int x, int y) {
   }
 }
 
+void DBusService::UpdateCursorPos(int x, int y) {
+  if (m_controller) {
+    m_controller->updateCursorPos(x, y);
+  }
+}
+
 void DBusService::Toggle() {
   if (m_controller) {
     m_controller->toggleShelf();

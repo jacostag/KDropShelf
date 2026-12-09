@@ -21,6 +21,7 @@ public:
 
 public Q_SLOTS:
   void SummonAt(int x, int y);
+  void UpdateCursorPos(int x, int y);
   void Toggle();
   void Show();
   void Hide();
