@@ -77,9 +77,10 @@ void ShelfController::configureShelfSurface() {
 
   auto *layer = LayerShellQt::Window::get(m_shelfWindow);
   layer->setLayer(LayerShellQt::Window::LayerOverlay);
-  layer->setAnchors(LayerShellQt::Window::Anchors(
-    LayerShellQt::Window::AnchorTop | LayerShellQt::Window::AnchorLeft
-  ));
+  LayerShellQt::Window::Anchors shelfAnchors;
+  shelfAnchors.setFlag(LayerShellQt::Window::AnchorTop);
+  shelfAnchors.setFlag(LayerShellQt::Window::AnchorLeft);
+  layer->setAnchors(shelfAnchors);
   layer->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityOnDemand);
   layer->setExclusiveZone(-1);
   layer->setCloseOnDismissed(false);
@@ -117,19 +118,19 @@ void ShelfController::configureEdgeSurface() {
     layer->setScope(QStringLiteral("kdropshelf-edge"));
     layer->setWantsToBeOnActiveScreen(true);
 
-    LayerShellQt::Window::Anchors anchors = LayerShellQt::Window::AnchorNone;
+    LayerShellQt::Window::Anchors anchors;
     if (anchor == QStringLiteral("left")) {
-      anchors = LayerShellQt::Window::AnchorLeft
-                | LayerShellQt::Window::AnchorTop
-                | LayerShellQt::Window::AnchorBottom;
+      anchors.setFlag(LayerShellQt::Window::AnchorLeft);
+      anchors.setFlag(LayerShellQt::Window::AnchorTop);
+      anchors.setFlag(LayerShellQt::Window::AnchorBottom);
     } else if (isTop) {
-      anchors = LayerShellQt::Window::AnchorTop
-                | LayerShellQt::Window::AnchorLeft
-                | LayerShellQt::Window::AnchorRight;
+      anchors.setFlag(LayerShellQt::Window::AnchorTop);
+      anchors.setFlag(LayerShellQt::Window::AnchorLeft);
+      anchors.setFlag(LayerShellQt::Window::AnchorRight);
     } else {
-      anchors = LayerShellQt::Window::AnchorRight
-                | LayerShellQt::Window::AnchorTop
-                | LayerShellQt::Window::AnchorBottom;
+      anchors.setFlag(LayerShellQt::Window::AnchorRight);
+      anchors.setFlag(LayerShellQt::Window::AnchorTop);
+      anchors.setFlag(LayerShellQt::Window::AnchorBottom);
     }
     layer->setAnchors(anchors);
     layer->setMargins(QMargins(0, 0, 0, 0));
