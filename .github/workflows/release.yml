@@ -1,0 +1,285 @@
+name: Build & Release Linux Packages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-packages
+  cancel-in-progress: false
+
+jobs:
+  meta:
+    name: Extract Version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+      tag: ${{ steps.ver.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: ver
+        run: |
+          VERSION=$(sed -n 's/^project(KDropShelf VERSION \([0-9][0-9.]*\).*/\1/p' CMakeLists.txt | head -n1)
+          if [ -z "${VERSION}" ]; then
+            echo "Failed to extract version from CMakeLists.txt" >&2
+            exit 1
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=v${VERSION}" >> "$GITHUB_OUTPUT"
+
+  arch:
+    name: Arch Linux (.pkg.tar.zst + .tar.gz)
+    needs: meta
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install build dependencies
+        run: |
+          pacman -Syu --noconfirm --needed \
+            base-devel cmake ninja extra-cmake-modules \
+            qt6-base qt6-declarative layer-shell-qt \
+            kglobalaccel ki18n kcoreaddons kconfig \
+            kwindowsystem kstatusnotifieritem kirigami \
+            tar zstd zip
+
+      - name: Configure, build, and test
+        run: |
+          cmake -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/usr \
+            -DBUILD_TESTING=ON
+          cmake --build build
+          ctest --test-dir build --output-on-failure
+
+      - name: Create portable binary tarball
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          mkdir -p out stage
+          DESTDIR="${PWD}/stage" cmake --install build
+          tar -C stage -czf "out/kdropshelf-${VERSION}-linux-x86_64.tar.gz" usr
+
+      - name: Build Arch .pkg.tar.zst
+        run: |
+          useradd -m builder
+          cp -r "${PWD}" /home/builder/repo
+          chown -R builder:builder /home/builder/repo
+          su - builder -c "cd /home/builder/repo/packaging && makepkg -f --noconfirm"
+          cp /home/builder/repo/packaging/kdropshelf-*.pkg.tar.zst out/
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pkg-arch
+          path: out/*
+
+  arch-bin:
+    name: Arch Linux (-bin .pkg.tar.zst)
+    needs: [meta, arch]
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: pkg-arch
+          path: artifacts
+
+      - name: Build kdropshelf-bin package
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          pacman -Syu --noconfirm --needed pacman-contrib binutils fakeroot
+          useradd -m builder
+          mkdir -p /home/builder/pkgbin out
+          cp "artifacts/kdropshelf-${VERSION}-linux-x86_64.tar.gz" /home/builder/pkgbin/
+          cat > /home/builder/pkgbin/PKGBUILD <<EOF
+          pkgname=kdropshelf-bin
+          pkgver=${VERSION}
+          pkgrel=1
+          pkgdesc="Dropover-style floating drag-and-drop shelf for KDE Plasma 6 Wayland (prebuilt binary)"
+          arch=('x86_64')
+          url="https://github.com/jacostag/KDropShelf"
+          license=('GPL-3.0-or-later')
+          provides=('kdropshelf')
+          conflicts=('kdropshelf')
+          depends=('qt6-base' 'qt6-declarative' 'layer-shell-qt' 'kglobalaccel' 'ki18n' 'kcoreaddons' 'kconfig' 'kwindowsystem' 'kstatusnotifieritem' 'kirigami')
+          optdepends=('kdeconnect: share staged shelf items to paired devices' 'tar: create .tar.zst archives' 'zstd: Zstandard compression' 'zip: create .zip archives')
+          source=("kdropshelf-${VERSION}-linux-x86_64.tar.gz")
+          sha256sums=('SKIP')
+          package() {
+            cp -a "\${srcdir}/usr" "\${pkgdir}/"
+          }
+          EOF
+          chown -R builder:builder /home/builder/pkgbin
+          su - builder -c "cd /home/builder/pkgbin && makepkg -f -d --noconfirm"
+          cp /home/builder/pkgbin/kdropshelf-bin-*.pkg.tar.zst out/
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pkg-arch-bin
+          path: out/*
+
+  fedora:
+    name: Fedora RPM (.rpm)
+    needs: meta
+    runs-on: ubuntu-latest
+    container:
+      image: fedora:latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install build dependencies
+        run: |
+          dnf install -y \
+            gcc-c++ cmake ninja-build extra-cmake-modules rpm-build \
+            qt6-qtbase-devel qt6-qtdeclarative-devel layer-shell-qt-devel \
+            kf6-kglobalaccel-devel kf6-ki18n-devel kf6-kcoreaddons-devel \
+            kf6-kconfig-devel kf6-kwindowsystem-devel \
+            kf6-kstatusnotifieritem-devel kf6-kirigami-devel \
+            tar zstd zip
+
+      - name: Configure, build, and test
+        run: |
+          cmake -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/usr \
+            -DBUILD_TESTING=ON
+          cmake --build build
+          ctest --test-dir build --output-on-failure
+
+      - name: Build RPM package
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          mkdir -p out rpmbuild/{BUILD,RPMS,SOURCES,SPECS,SRPMS} stage
+          DESTDIR="${PWD}/stage" cmake --install build
+          cat > rpmbuild/SPECS/kdropshelf.spec <<EOF
+          %global debug_package %{nil}
+          Name:           kdropshelf
+          Version:        ${VERSION}
+          Release:        1%{?dist}
+          Summary:        Dropover-style floating drag-and-drop shelf for KDE Plasma 6 Wayland
+          License:        GPL-3.0-or-later
+          URL:            https://github.com/jacostag/KDropShelf
+          Requires:       qt6-qtbase qt6-qtdeclarative layer-shell-qt kf6-kglobalaccel kf6-ki18n kf6-kcoreaddons kf6-kconfig kf6-kwindowsystem kf6-kstatusnotifieritem kf6-kirigami
+
+          %description
+          Native Dropover-style floating drag-and-drop staging shelf for KDE Plasma 6 Wayland.
+
+          %install
+          cp -a "${PWD}/stage/usr" %{buildroot}/
+
+          %files
+          /usr/bin/kdropshelf
+          /usr/lib/systemd/user/kdropshelf.service
+          /usr/share/applications/org.kde.kdropshelf.desktop
+          /usr/share/kio/servicemenus/kdropshelf-servicemenu.desktop
+          /usr/share/kwin/scripts/kdropshelf-shake
+          EOF
+          rpmbuild --define "_topdir ${PWD}/rpmbuild" -bb rpmbuild/SPECS/kdropshelf.spec
+          cp rpmbuild/RPMS/x86_64/kdropshelf-*.rpm out/
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pkg-fedora
+          path: out/*
+
+  debian:
+    name: Debian Trixie DEB (.deb)
+    needs: meta
+    runs-on: ubuntu-latest
+    container:
+      image: debian:trixie
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install build dependencies
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build extra-cmake-modules \
+            qt6-base-dev qt6-declarative-dev \
+            liblayershellqtinterface-dev libkf6globalaccel-dev \
+            libkf6i18n-dev libkf6coreaddons-dev libkf6config-dev \
+            libkf6windowsystem-dev libkf6statusnotifieritem-dev \
+            libkirigami-dev dpkg-dev tar zstd zip
+
+      - name: Configure, build, and test
+        run: |
+          cmake -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/usr \
+            -DBUILD_TESTING=ON
+          cmake --build build
+          ctest --test-dir build --output-on-failure
+
+      - name: Build DEB package
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          mkdir -p out pkgdeb/DEBIAN
+          DESTDIR="${PWD}/pkgdeb" cmake --install build
+          cat > pkgdeb/DEBIAN/control <<EOF
+          Package: kdropshelf
+          Version: ${VERSION}-1
+          Section: kde
+          Priority: optional
+          Architecture: amd64
+          Maintainer: jacostag <5092159+jacostag@users.noreply.github.com>
+          Depends: libqt6core6t64 | libqt6core6, libqt6gui6, libqt6widgets6, libqt6qml6, libqt6quick6, libqt6dbus6, liblayershellqtinterface6, libkf6globalaccel6, libkf6i18n6, libkf6coreaddons6, libkf6configcore6, libkf6windowsystem6, libkf6statusnotifieritem6, qml6-module-org-kde-kirigami
+          Description: Dropover-style floating drag-and-drop shelf for KDE Plasma 6 Wayland
+           Native KDE Plasma 6 Wayland floating staging shelf with KGlobalAccel,
+           KWin 6 cursor shake, LayerShellQt screen-edge strip, and KDE Connect sharing.
+          EOF
+          dpkg-deb --build --root-owner-group pkgdeb "out/kdropshelf_${VERSION}-1_amd64.deb"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pkg-debian
+          path: out/*
+
+  release:
+    name: Publish GitHub Release
+    needs: [meta, arch, arch-bin, fedora, debian]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: downloaded
+
+      - name: Gather release assets and checksums
+        run: |
+          mkdir -p release-packages
+          find downloaded -type f -exec cp {} release-packages/ \;
+          (cd release-packages && sha256sum * > SHA256SUMS.txt)
+          ls -lh release-packages
+
+      - name: Publish single versioned Latest release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.meta.outputs.tag }}
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            EXISTING=$(gh release view "${TAG}" --json assets --jq '.assets[].name')
+            for asset in ${EXISTING}; do
+              if [ ! -f "release-packages/${asset}" ]; then
+                gh release delete-asset "${TAG}" "${asset}" --yes
+              fi
+            done
+            gh release upload "${TAG}" release-packages/* --clobber
+            gh release edit "${TAG}" --latest --title "KDropShelf ${TAG}"
+          else
+            gh release create "${TAG}" release-packages/* \
+              --target "${GITHUB_SHA}" \
+              --title "KDropShelf ${TAG}" \
+              --notes "Native KDE Plasma 6 Wayland Dropover-style floating shelf (${TAG}). Includes Arch Linux (.pkg.tar.zst and -bin), Fedora (.rpm), Debian Trixie (.deb), portable tarball, and SHA256SUMS.txt." \
+              --latest
+          fi

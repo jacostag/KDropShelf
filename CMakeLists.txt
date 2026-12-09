@@ -31,7 +31,6 @@ find_package(KF6 6.0 REQUIRED COMPONENTS
   Config
   WindowSystem
   StatusNotifierItem
-  KIO
 )
 
 find_package(LayerShellQt REQUIRED)
@@ -73,7 +72,6 @@ target_link_libraries(kdropshelf_core PUBLIC
   KF6::ConfigCore
   KF6::WindowSystem
   KF6::StatusNotifierItem
-  KF6::KIOWidgets
   LayerShellQt::Interface
 )
 
