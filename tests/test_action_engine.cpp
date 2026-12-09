@@ -6,6 +6,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QImage>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -136,6 +137,40 @@ private Q_SLOTS:
     QCOMPARE(model.rawTextAt(0), QStringLiteral("# Heading\nUpdated body"));
     QCOMPARE(model.count(), 3);
     QCOMPARE(toastSpy.count(), 2);
+  }
+
+  void testQuickImageActions() {
+    QTemporaryDir workDir;
+    QVERIFY(workDir.isValid());
+
+    const QString origPng = workDir.filePath(QStringLiteral("wide.png"));
+    QImage src(2400, 1200, QImage::Format_RGB32);
+    src.fill(Qt::darkCyan);
+    QVERIFY(src.save(origPng, "PNG"));
+
+    AppSettings settings(workDir.filePath(QStringLiteral("testrc")), false);
+    ShelfModel model(workDir.filePath(QStringLiteral("staging")));
+    QCOMPARE(model.addUrls({QUrl::fromLocalFile(origPng)}), 1);
+    QVERIFY(model.hasImages());
+
+    ActionEngine engine(&model, &settings);
+
+    // Convert to JPEG (non-destructive, original PNG stays untouched)
+    QCOMPARE(engine.processImages(QStringLiteral("jpeg"), 0), 1);
+    QVERIFY(model.items().at(0).localPath.endsWith(QStringLiteral(".jpg")));
+    QVERIFY(model.items().at(0).isTempFile);
+    QVERIFY(QFileInfo::exists(origPng));
+
+    // Shrink for Chat (2400x1200 -> 1600x800)
+    QCOMPARE(engine.processImages(QStringLiteral("shrink"), 0), 1);
+    QImage shrunk(model.items().at(0).localPath);
+    QVERIFY(!shrunk.isNull());
+    QCOMPARE(shrunk.width(), 1600);
+    QCOMPARE(shrunk.height(), 800);
+
+    // Strip EXIF
+    QCOMPARE(engine.processImages(QStringLiteral("strip-exif"), -1), 1);
+    QVERIFY(QFileInfo::exists(model.items().at(0).localPath));
   }
 };
 

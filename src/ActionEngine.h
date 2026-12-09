@@ -12,12 +12,14 @@ struct ShelfItem;
 class ActionEngine : public QObject {
   Q_OBJECT
   Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
+  Q_PROPERTY(bool webpSupported READ webpSupported CONSTANT)
   Q_PROPERTY(QVariantList kdeConnectDevices READ kdeConnectDevices NOTIFY kdeConnectDevicesChanged)
 
 public:
   explicit ActionEngine(ShelfModel *model, AppSettings *settings, QObject *parent = nullptr);
 
   bool busy() const { return m_busy; }
+  bool webpSupported() const;
   QVariantList kdeConnectDevices() const { return m_kdeConnectDevices; }
 
   Q_INVOKABLE void createArchive(const QString &formatOverride = QString());
@@ -29,6 +31,7 @@ public:
   Q_INVOKABLE QString saveTextItemAsFile(int index,
                                          const QString &extension = QStringLiteral("txt"),
                                          const QString &textOverride = QString());
+  Q_INVOKABLE int processImages(const QString &operation, int targetIndex = -1);
 
   static QString formatPaths(const QVector<ShelfItem> &items, const QString &format);
   static QString shellQuote(const QString &path);

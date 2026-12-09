@@ -92,6 +92,45 @@ Window {
     }
   }
 
+  QQC2.Menu {
+    id: imageToolsMenu
+    title: qsTr("Image Tools")
+    property int targetIndex: -1
+
+    QQC2.MenuItem {
+      text: qsTr("Convert to PNG")
+      icon.name: "image-png"
+      onTriggered: shelfWindow.actions.processImages("png", imageToolsMenu.targetIndex)
+    }
+
+    QQC2.MenuItem {
+      text: qsTr("Convert to JPEG")
+      icon.name: "image-jpeg"
+      onTriggered: shelfWindow.actions.processImages("jpeg", imageToolsMenu.targetIndex)
+    }
+
+    QQC2.MenuItem {
+      visible: shelfWindow.actions.webpSupported
+      text: qsTr("Convert to WebP")
+      icon.name: "image-x-generic"
+      onTriggered: shelfWindow.actions.processImages("webp", imageToolsMenu.targetIndex)
+    }
+
+    QQC2.MenuSeparator {}
+
+    QQC2.MenuItem {
+      text: qsTr("Shrink for Chat (max 1600px)")
+      icon.name: "transform-scale"
+      onTriggered: shelfWindow.actions.processImages("shrink", imageToolsMenu.targetIndex)
+    }
+
+    QQC2.MenuItem {
+      text: qsTr("Strip EXIF Metadata")
+      icon.name: "security-high"
+      onTriggered: shelfWindow.actions.processImages("strip-exif", imageToolsMenu.targetIndex)
+    }
+  }
+
   Rectangle {
     id: card
     anchors.fill: parent
@@ -482,6 +521,10 @@ Window {
                 shelfWindow.editingSnippetIndex = rowIndex
                 snippetEditorArea.forceActiveFocus()
               }
+              onImageActionRequested: function(rowIndex) {
+                imageToolsMenu.targetIndex = rowIndex
+                imageToolsMenu.popup()
+              }
               onRemoveRequested: function(rowIndex) { shelfWindow.model.removeAt(rowIndex) }
             }
           }
@@ -643,6 +686,19 @@ Window {
             QQC2.ToolTip.visible: hovered
             QQC2.ToolTip.text: qsTr("Paste from clipboard")
             onClicked: shelfWindow.actions.pasteClipboard()
+          }
+
+          QQC2.ToolButton {
+            id: imageToolsBtn
+            visible: shelfWindow.model.hasImages
+            icon.name: "transform-scale"
+            display: QQC2.AbstractButton.IconOnly
+            QQC2.ToolTip.visible: hovered
+            QQC2.ToolTip.text: qsTr("Image tools for all staged images")
+            onClicked: {
+              imageToolsMenu.targetIndex = -1
+              imageToolsMenu.popup(imageToolsBtn, 0, -imageToolsMenu.implicitHeight)
+            }
           }
 
           QQC2.ToolButton {

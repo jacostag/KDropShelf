@@ -17,6 +17,7 @@ Rectangle {
   signal dragRequested(int rowIndex)
   signal openRequested(int rowIndex)
   signal editRequested(int rowIndex)
+  signal imageActionRequested(int rowIndex)
   signal removeRequested(int rowIndex)
 
   implicitHeight: 48
@@ -122,6 +123,18 @@ Rectangle {
       QQC2.ToolTip.visible: hovered
       QQC2.ToolTip.text: qsTr("Edit or save as file")
       onClicked: delegateRoot.editRequested(delegateRoot.index)
+    }
+
+    QQC2.ToolButton {
+      visible: delegateRoot.kind === "image"
+      icon.name: "transform-scale"
+      display: QQC2.AbstractButton.IconOnly
+      flat: true
+      implicitWidth: 26
+      implicitHeight: 26
+      QQC2.ToolTip.visible: hovered
+      QQC2.ToolTip.text: qsTr("Image tools (convert, shrink, strip EXIF)")
+      onClicked: delegateRoot.imageActionRequested(delegateRoot.index)
     }
 
     QQC2.ToolButton {

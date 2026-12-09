@@ -25,6 +25,7 @@ struct ShelfItem {
 class ShelfModel : public QAbstractListModel {
   Q_OBJECT
   Q_PROPERTY(int count READ count NOTIFY countChanged)
+  Q_PROPERTY(bool hasImages READ hasImages NOTIFY countChanged)
   Q_PROPERTY(qint64 totalSizeBytes READ totalSizeBytes NOTIFY totalSizeBytesChanged)
   Q_PROPERTY(QString formattedTotalSize READ formattedTotalSize NOTIFY totalSizeBytesChanged)
   Q_PROPERTY(bool isDraggingOut READ isDraggingOut NOTIFY isDraggingOutChanged)
@@ -53,10 +54,12 @@ public:
   QHash<int, QByteArray> roleNames() const override;
 
   int count() const { return m_items.size(); }
+  bool hasImages() const;
   qint64 totalSizeBytes() const;
   QString formattedTotalSize() const;
   bool isDraggingOut() const { return m_isDraggingOut; }
   QString tempDirPath() const { return m_tempDirPath; }
+  QString ensureTempDirPath();
 
   const QVector<ShelfItem> &items() const { return m_items; }
   QString localPathForId(const QString &id) const;
@@ -67,6 +70,7 @@ public:
   Q_INVOKABLE bool updateTextAt(int index, const QString &newText);
   Q_INVOKABLE QString rawTextAt(int index) const;
   Q_INVOKABLE bool addImage(const QImage &image, const QString &suggestedName = QString());
+  bool replaceItemWithTempFile(int index, const QString &filePath);
   Q_INVOKABLE void removeAt(int index);
   Q_INVOKABLE void clear();
 

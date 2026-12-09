@@ -135,6 +135,15 @@ QHash<int, QByteArray> ShelfModel::roleNames() const {
   };
 }
 
+bool ShelfModel::hasImages() const {
+  for (const ShelfItem &item : m_items) {
+    if (item.kind == QStringLiteral("image")) {
+      return true;
+    }
+  }
+  return false;
+}
+
 qint64 ShelfModel::totalSizeBytes() const {
   qint64 total = 0;
   for (const ShelfItem &item : m_items) {
@@ -185,6 +194,10 @@ QString ShelfModel::ensureTempDir() {
     dir.mkpath(QStringLiteral("."));
   }
   return m_tempDirPath;
+}
+
+QString ShelfModel::ensureTempDirPath() {
+  return ensureTempDir();
 }
 
 int ShelfModel::addUrls(const QList<QUrl> &urls) {
@@ -385,6 +398,44 @@ bool ShelfModel::addImage(const QImage &image, const QString &suggestedName) {
   item.dedupeKey = QStringLiteral("file:%1").arg(filePath);
 
   return appendItem(std::move(item));
+}
+
+bool ShelfModel::replaceItemWithTempFile(int index, const QString &filePath) {
+  if (index < 0 || index >= m_items.size()) {
+    return false;
+  }
+  QFileInfo info(filePath);
+  if (!info.exists()) {
+    return false;
+  }
+
+  ShelfItem &item = m_items[index];
+  if (item.isTempFile && !item.localPath.isEmpty() && item.localPath != filePath) {
+    QFile::remove(item.localPath);
+  }
+  if (!item.tempMaterializedPath.isEmpty() && item.tempMaterializedPath != filePath) {
+    QFile::remove(item.tempMaterializedPath);
+    item.tempMaterializedPath.clear();
+  }
+
+  QMimeDatabase mimeDb;
+  const QMimeType mime = mimeDb.mimeTypeForFile(info);
+  item.id = QStringLiteral("item-%1").arg(s_globalNextId++);
+  item.name = info.fileName();
+  item.kind = QStringLiteral("image");
+  item.localPath = info.absoluteFilePath();
+  item.url = QUrl::fromLocalFile(item.localPath);
+  item.mimeType = mime.name();
+  item.iconName = mime.iconName().isEmpty() ? QStringLiteral("image-x-generic") : mime.iconName();
+  item.sizeBytes = info.size();
+  item.hasThumbnail = true;
+  item.isTempFile = true;
+  item.dedupeKey = QStringLiteral("file:%1").arg(item.localPath);
+
+  const QModelIndex modelIdx = this->index(index, 0);
+  Q_EMIT dataChanged(modelIdx, modelIdx);
+  Q_EMIT totalSizeBytesChanged();
+  return true;
 }
 
 void ShelfModel::removeAt(int index) {

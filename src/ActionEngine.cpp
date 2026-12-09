@@ -11,7 +11,10 @@
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QImage>
+#include <QImageReader>
+#include <QImageWriter>
 #include <QMimeData>
+#include <QPainter>
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QStandardPaths>
@@ -368,4 +371,166 @@ QString ActionEngine::saveTextItemAsFile(int index, const QString &extension, co
   m_model->addUrls({QUrl::fromLocalFile(outFile)});
   Q_EMIT toastMessage(QStringLiteral("Saved %1").arg(QFileInfo(outFile).fileName()), false);
   return outFile;
+}
+
+bool ActionEngine::webpSupported() const {
+  return QImageWriter::supportedImageFormats().contains(QByteArrayLiteral("webp"));
+}
+
+int ActionEngine::processImages(const QString &operation, int targetIndex) {
+  if (!m_model || m_model->count() == 0) {
+    Q_EMIT toastMessage(QStringLiteral("No images on shelf"), true);
+    return 0;
+  }
+
+  const QString op = operation.toLower();
+  if (op == QStringLiteral("webp") && !webpSupported()) {
+    Q_EMIT toastMessage(QStringLiteral("WebP format plugin not installed"), true);
+    return 0;
+  }
+
+  QVector<int> indices;
+  if (targetIndex >= 0 && targetIndex < m_model->count()) {
+    if (m_model->items().at(targetIndex).kind == QStringLiteral("image")) {
+      indices.push_back(targetIndex);
+    }
+  } else {
+    for (int i = 0; i < m_model->count(); ++i) {
+      if (m_model->items().at(i).kind == QStringLiteral("image")) {
+        indices.push_back(i);
+      }
+    }
+  }
+
+  if (indices.isEmpty()) {
+    Q_EMIT toastMessage(QStringLiteral("No images to process"), true);
+    return 0;
+  }
+
+  const QString tempDir = m_model->ensureTempDirPath();
+  int processed = 0;
+  qint64 bytesBefore = 0;
+  qint64 bytesAfter = 0;
+
+  for (int idx : indices) {
+    const ShelfItem &item = m_model->items().at(idx);
+    if (item.localPath.isEmpty()) {
+      continue;
+    }
+
+    QImageReader reader(item.localPath);
+    reader.setAutoTransform(true);
+    QImage img = reader.read();
+    if (img.isNull()) {
+      continue;
+    }
+
+    bytesBefore += item.sizeBytes;
+
+    QFileInfo srcInfo(item.localPath);
+    const QString baseName = srcInfo.completeBaseName().isEmpty()
+                               ? QStringLiteral("image")
+                               : srcInfo.completeBaseName();
+
+    QByteArray outFormat;
+    QString outExt;
+    QString tag;
+    int quality = -1;
+
+    if (op == QStringLiteral("png")) {
+      outFormat = QByteArrayLiteral("PNG");
+      outExt = QStringLiteral("png");
+    } else if (op == QStringLiteral("jpeg") || op == QStringLiteral("jpg")) {
+      outFormat = QByteArrayLiteral("JPEG");
+      outExt = QStringLiteral("jpg");
+      quality = 88;
+    } else if (op == QStringLiteral("webp")) {
+      outFormat = QByteArrayLiteral("WEBP");
+      outExt = QStringLiteral("webp");
+      quality = 86;
+    } else if (op == QStringLiteral("shrink")) {
+      constexpr int kMaxDim = 1600;
+      if (img.width() > kMaxDim || img.height() > kMaxDim) {
+        img = img.scaled(kMaxDim, kMaxDim, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+      }
+      tag = QStringLiteral("-shrunk");
+      if (img.hasAlphaChannel()) {
+        outFormat = QByteArrayLiteral("PNG");
+        outExt = QStringLiteral("png");
+      } else {
+        outFormat = QByteArrayLiteral("JPEG");
+        outExt = QStringLiteral("jpg");
+        quality = 82;
+      }
+    } else if (op == QStringLiteral("strip-exif")) {
+      tag = QStringLiteral("-clean");
+      const QString srcSuffix = srcInfo.suffix().toLower();
+      if (srcSuffix == QStringLiteral("jpg") || srcSuffix == QStringLiteral("jpeg")) {
+        outFormat = QByteArrayLiteral("JPEG");
+        outExt = QStringLiteral("jpg");
+        quality = 92;
+      } else if (srcSuffix == QStringLiteral("webp") && webpSupported()) {
+        outFormat = QByteArrayLiteral("WEBP");
+        outExt = QStringLiteral("webp");
+        quality = 90;
+      } else {
+        outFormat = QByteArrayLiteral("PNG");
+        outExt = QStringLiteral("png");
+      }
+    } else {
+      continue;
+    }
+
+    if (outFormat == QByteArrayLiteral("JPEG") && img.hasAlphaChannel()) {
+      QImage flat(img.size(), QImage::Format_RGB32);
+      flat.fill(Qt::white);
+      QPainter painter(&flat);
+      painter.drawImage(0, 0, img);
+      painter.end();
+      img = flat;
+    }
+
+    QString outPath = QDir(tempDir).filePath(QStringLiteral("%1%2.%3").arg(baseName, tag, outExt));
+    int suffix = 1;
+    while (QFileInfo::exists(outPath)) {
+      outPath = QDir(tempDir).filePath(
+        QStringLiteral("%1%2-%3.%4").arg(baseName, tag).arg(suffix++).arg(outExt)
+      );
+    }
+
+    QImageWriter writer(outPath, outFormat);
+    if (quality >= 0) {
+      writer.setQuality(quality);
+    }
+    if (!writer.write(img)) {
+      continue;
+    }
+
+    bytesAfter += QFileInfo(outPath).size();
+    if (m_model->replaceItemWithTempFile(idx, outPath)) {
+      ++processed;
+    }
+  }
+
+  if (processed == 0) {
+    Q_EMIT toastMessage(QStringLiteral("Image processing failed"), true);
+    return 0;
+  }
+
+  if (op == QStringLiteral("shrink")) {
+    Q_EMIT toastMessage(
+      QStringLiteral("Shrunk %1 image(s): %2 → %3")
+        .arg(processed)
+        .arg(ShelfModel::formatByteSize(bytesBefore), ShelfModel::formatByteSize(bytesAfter)),
+      false
+    );
+  } else if (op == QStringLiteral("strip-exif")) {
+    Q_EMIT toastMessage(QStringLiteral("Stripped EXIF from %1 image(s)").arg(processed), false);
+  } else {
+    Q_EMIT toastMessage(
+      QStringLiteral("Converted %1 image(s) to %2").arg(processed).arg(op.toUpper()),
+      false
+    );
+  }
+  return processed;
 }
