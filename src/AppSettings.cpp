@@ -3,6 +3,7 @@
 #include <KConfigGroup>
 #include <QDBusConnection>
 #include <QDBusMessage>
+#include <QDBusPendingCall>
 #include <QDir>
 #include <QProcess>
 #include <QStandardPaths>
