@@ -1,0 +1,53 @@
+# KDropShelf Specification (OpenSpec)
+
+## 1. Overview
+KDropShelf is a native KDE Plasma 6 Wayland floating drag-and-drop staging shelf inspired by macOS Dropover. It runs as a lightweight single-instance user daemon (`kdropshelf`) written in C++20, Qt 6, Kirigami 6, and `LayerShellQt`.
+
+## 2. Functional Requirements
+
+### 2.1 Summoning Triggers & Presence
+- **Global Shortcut (`KGlobalAccel`)**: Default `Meta+Shift+D`, editable in Plasma System Settings (`kcmshell6 kcm_keys`), toggleable in KDropShelf settings.
+- **KWin 6 Cursor-Shake Script**: Declarative QML script (`kdropshelf-shake`) observing `workspace.cursorPosChanged`, requiring configurable direction reversals (`reversals`, default 4) within a sliding time window (`windowMs`, default 420ms) and minimum travel per leg (`minDistancePx`, default 55px), invoking Session D-Bus `SummonAt(x, y)`.
+- **LayerShellQt Screen-Edge Hot-Strip**: Thin transparent `LayerOverlay` strip anchored to `right`, `left`, or `top` (`edgeStripWidthPx`, default 10px, `exclusiveZone = -1`) with a QML `DropArea` and configurable hover dwell timer (`edgeHoverDwellMs`, default 260ms).
+- **System Tray (`KStatusNotifierItem`)**: Native Plasma tray icon with left-click toggle and context menu (*Toggle Shelf*, *Paste from Clipboard*, *Clear Shelf*, *Settings…*, *Quit*).
+- **CLI & Dolphin Integration**: `kdropshelf --add <files...>`, `--toggle`, `--show`, `--hide`, `--summon X,Y`, `--settings` forward to the running daemon via D-Bus. Dolphin right-click service menu (`Send to KDropShelf`) invokes `kdropshelf --add %F`.
+
+### 2.2 Shelf Window Behavior
+- Single floating `LayerShellQt` overlay window (`LayerOverlay`, `AnchorTop | AnchorLeft`, `KeyboardInteractivityOnDemand`, `exclusiveZone = -1`).
+- Multi-monitor clamping: coordinates are clamped to the target `QScreen::availableGeometry()` so the shelf never spawns off-screen.
+- Freely repositionable by dragging its header bar (updating `LayerShellQt::Window::setMargins`).
+- Pinnable (disables auto-hide) and optional auto-hide after outbound drag completes.
+- Native Breeze/Kirigami 6 styling with frosted translucency and KWin blur-behind (`KWindowEffects::enableBlurBehind`), compact stacked-card deck view + expandable item list.
+
+### 2.3 Item Staging & Lifecycle
+- Ephemeral in-memory staging pad.
+- Accepts local files, directories, image files (with async thumbnails), raw dropped/pasted images (`QImage`), URLs, and plain text snippets.
+- Deduplicates identical paths/URLs/text.
+- Materializes raw images/text/URLs into `$XDG_RUNTIME_DIR/kdropshelf/<pid>/` (fallback `QStandardPaths::TempLocation`) and removes that directory on exit.
+- Outbound Wayland `QDrag` for entire stack or single item: dims shelf opacity to `0.35` during `QDrag::exec()` and never hides/destroys the surface synchronously mid-drag.
+
+### 2.4 Quick Actions
+- **Quick Archive**: Asynchronous `tar --zstd -cf` or `zip -r -j` via argument-vector `QProcess` (no shell interpolation); pushes resulting archive onto the shelf and notifies via toast.
+- **Copy Paths**: Copies newline-separated, POSIX shell-quoted, or `file://` URI list to `QClipboard`.
+- **Paste Clipboard**: Ingests URLs, images, or text from `QClipboard` into the shelf.
+- **KDE Connect Share**: Discovers paired reachable devices via `kdeconnect-cli -a --id-name-only` and shares staged/materialized files via `kdeconnect-cli -d <id> --share <path>` (either via device picker popover or auto-send to first device).
+- **Open Item**: Opens local file or URL in default desktop application.
+
+### 2.5 D-Bus Contract
+- Service: `org.kde.kdropshelf`
+- Object path: `/Shelf`
+- Interface: `org.kde.kdropshelf.Shelf`
+- Methods:
+  - `SummonAt(int x, int y)`
+  - `Toggle()`
+  - `Show()`
+  - `Hide()`
+  - `AddUris(QStringList uris)`
+  - `Clear()`
+  - `OpenSettings()`
+
+## 3. Acceptance Criteria
+1. Project configures and compiles cleanly with CMake + Ninja against Qt 6.12+, KF6 6.32+, and LayerShellQt 6.8+.
+2. All `Qt6::Test` unit tests (`ShelfModel`, `ShelfController`, `ActionEngine`) pass via `ctest`.
+3. Offscreen QML smoke check loads `ShelfWindow.qml`, `EdgeTriggerWindow.qml`, and `SettingsWindow.qml` without QML errors or undefined Kirigami properties.
+4. User-local install script and Arch `PKGBUILD` are complete and syntactically valid.
