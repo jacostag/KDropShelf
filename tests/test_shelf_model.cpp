@@ -155,6 +155,26 @@ private Q_SLOTS:
     model.handleDragCompleted(Qt::CopyAction, -1, true);
     QCOMPARE(model.count(), 0);
   }
+
+  void testUpdateTextSnippet() {
+    QTemporaryDir workDir;
+    QVERIFY(workDir.isValid());
+    ShelfModel model(workDir.filePath(QStringLiteral("staging")));
+    QVERIFY(model.addText(QStringLiteral("Original text")));
+    QCOMPARE(model.rawTextAt(0), QStringLiteral("Original text"));
+
+    // Materialize once, then edit text — stale temp file should be cleared
+    const QStringList beforePaths = model.materializeAllToLocalPaths();
+    QCOMPARE(beforePaths.size(), 1);
+    QVERIFY(QFile::exists(beforePaths.first()));
+
+    QVERIFY(model.updateTextAt(0, QStringLiteral("Updated multi-line\nsnippet content")));
+    QCOMPARE(model.rawTextAt(0), QStringLiteral("Updated multi-line\nsnippet content"));
+    QVERIFY(!QFile::exists(beforePaths.first()));
+
+    // Empty/whitespace edit should be rejected
+    QVERIFY(!model.updateTextAt(0, QStringLiteral("   ")));
+  }
 };
 
 QTEST_MAIN(TestShelfModel)

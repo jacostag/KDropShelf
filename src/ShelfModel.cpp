@@ -309,6 +309,52 @@ bool ShelfModel::addText(const QString &text) {
   return appendItem(std::move(item));
 }
 
+bool ShelfModel::updateTextAt(int index, const QString &newText) {
+  if (index < 0 || index >= m_items.size()) {
+    return false;
+  }
+  ShelfItem &item = m_items[index];
+  if (item.kind != QStringLiteral("text")) {
+    return false;
+  }
+  const QString trimmed = newText.trimmed();
+  if (trimmed.isEmpty()) {
+    return false;
+  }
+
+  const QByteArray utf8 = newText.toUtf8();
+  const QString hash = QString::fromLatin1(
+    QCryptographicHash::hash(utf8, QCryptographicHash::Sha256).toHex()
+  );
+
+  QString preview = trimmed.simplified();
+  if (preview.size() > 48) {
+    preview = preview.left(45) + QStringLiteral("...");
+  }
+
+  item.name = preview;
+  item.rawText = newText;
+  item.sizeBytes = utf8.size();
+  item.dedupeKey = QStringLiteral("text:%1").arg(hash);
+
+  if (!item.tempMaterializedPath.isEmpty()) {
+    QFile::remove(item.tempMaterializedPath);
+    item.tempMaterializedPath.clear();
+  }
+
+  const QModelIndex modelIdx = this->index(index, 0);
+  Q_EMIT dataChanged(modelIdx, modelIdx);
+  Q_EMIT totalSizeBytesChanged();
+  return true;
+}
+
+QString ShelfModel::rawTextAt(int index) const {
+  if (index < 0 || index >= m_items.size()) {
+    return {};
+  }
+  return m_items.at(index).rawText;
+}
+
 bool ShelfModel::addImage(const QImage &image, const QString &suggestedName) {
   if (image.isNull()) {
     return false;

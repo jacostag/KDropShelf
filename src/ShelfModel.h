@@ -64,6 +64,8 @@ public:
   Q_INVOKABLE int addUrls(const QList<QUrl> &urls);
   Q_INVOKABLE int addUriStrings(const QStringList &uris);
   Q_INVOKABLE bool addText(const QString &text);
+  Q_INVOKABLE bool updateTextAt(int index, const QString &newText);
+  Q_INVOKABLE QString rawTextAt(int index) const;
   Q_INVOKABLE bool addImage(const QImage &image, const QString &suggestedName = QString());
   Q_INVOKABLE void removeAt(int index);
   Q_INVOKABLE void clear();

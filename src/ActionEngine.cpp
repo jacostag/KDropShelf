@@ -7,6 +7,7 @@
 #include <QDateTime>
 #include <QDesktopServices>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QImage>
@@ -327,4 +328,44 @@ void ActionEngine::openItem(int index) {
       Q_EMIT toastMessage(QStringLiteral("Copied text to clipboard"), false);
     }
   }
+}
+
+QString ActionEngine::saveTextItemAsFile(int index, const QString &extension, const QString &textOverride) {
+  if (!m_model || index < 0 || index >= m_model->count()) {
+    return {};
+  }
+
+  const QString ext = (extension.toLower() == QStringLiteral("md"))
+                        ? QStringLiteral("md")
+                        : QStringLiteral("txt");
+
+  if (!textOverride.trimmed().isEmpty()) {
+    m_model->updateTextAt(index, textOverride);
+  }
+
+  const QString content = m_model->rawTextAt(index);
+  if (content.trimmed().isEmpty()) {
+    Q_EMIT toastMessage(QStringLiteral("Text snippet is empty"), true);
+    return {};
+  }
+
+  const QString outDir = resolveOutputDir();
+  const QString stamp = QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss"));
+  QString outFile = QDir(outDir).filePath(QStringLiteral("snippet-%1.%2").arg(stamp, ext));
+  int suffix = 1;
+  while (QFileInfo::exists(outFile)) {
+    outFile = QDir(outDir).filePath(QStringLiteral("snippet-%1-%2.%3").arg(stamp).arg(suffix++).arg(ext));
+  }
+
+  QFile file(outFile);
+  if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+    Q_EMIT toastMessage(QStringLiteral("Failed to save snippet file"), true);
+    return {};
+  }
+  file.write(content.toUtf8());
+  file.close();
+
+  m_model->addUrls({QUrl::fromLocalFile(outFile)});
+  Q_EMIT toastMessage(QStringLiteral("Saved %1").arg(QFileInfo(outFile).fileName()), false);
+  return outFile;
 }

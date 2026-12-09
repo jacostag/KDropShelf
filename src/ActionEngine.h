@@ -26,6 +26,9 @@ public:
   Q_INVOKABLE void refreshKdeConnectDevices();
   Q_INVOKABLE void shareViaKdeConnect(const QString &deviceId = QString());
   Q_INVOKABLE void openItem(int index);
+  Q_INVOKABLE QString saveTextItemAsFile(int index,
+                                         const QString &extension = QStringLiteral("txt"),
+                                         const QString &textOverride = QString());
 
   static QString formatPaths(const QVector<ShelfItem> &items, const QString &format);
   static QString shellQuote(const QString &path);

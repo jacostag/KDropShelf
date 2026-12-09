@@ -7,7 +7,9 @@ Window {
   id: shelfWindow
 
   width: 348
-  height: expandedList ? Math.min(460, Math.max(220, 118 + shelfWindow.model.count * 53)) : 276
+  height: editingSnippetIndex >= 0
+    ? 336
+    : (expandedList ? Math.min(460, Math.max(220, 118 + shelfWindow.model.count * 53)) : 276)
   visible: false
   color: "transparent"
   flags: Qt.FramelessWindowHint | Qt.Tool | Qt.WindowStaysOnTopHint
@@ -22,6 +24,7 @@ Window {
   readonly property bool effectivePinned: isSecondary ? localPinned : appSettings.pinned
   readonly property bool moveMode: appSettings.defaultDragAction === "move"
   property bool editingTitle: false
+  property int editingSnippetIndex: -1
   property bool expandedList: false
   property string toastText: ""
   property bool toastIsError: false
@@ -287,7 +290,7 @@ Window {
         // Empty State
         Rectangle {
           anchors.fill: parent
-          visible: shelfWindow.model.count === 0
+          visible: shelfWindow.model.count === 0 && shelfWindow.editingSnippetIndex < 0
           radius: 10
           color: dropArea.containsDrag
             ? Qt.rgba(Kirigami.Theme.highlightColor.r, Kirigami.Theme.highlightColor.g, Kirigami.Theme.highlightColor.b, 0.16)
@@ -351,7 +354,7 @@ Window {
         Rectangle {
           id: deckCard
           anchors.fill: parent
-          visible: shelfWindow.model.count > 0 && !shelfWindow.expandedList
+          visible: shelfWindow.model.count > 0 && !shelfWindow.expandedList && shelfWindow.editingSnippetIndex < 0
           radius: 10
           color: deckMouse.containsMouse
             ? Qt.rgba(Kirigami.Theme.highlightColor.r, Kirigami.Theme.highlightColor.g, Kirigami.Theme.highlightColor.b, 0.12)
@@ -463,7 +466,7 @@ Window {
         // Expandable Item List View
         QQC2.ScrollView {
           anchors.fill: parent
-          visible: shelfWindow.model.count > 0 && shelfWindow.expandedList
+          visible: shelfWindow.model.count > 0 && shelfWindow.expandedList && shelfWindow.editingSnippetIndex < 0
           clip: true
 
           ListView {
@@ -474,7 +477,99 @@ Window {
               width: itemListView.width
               onDragRequested: function(rowIndex) { shelfWindow.model.startDragSingle(rowIndex, shelfWindow.moveMode) }
               onOpenRequested: function(rowIndex) { shelfWindow.actions.openItem(rowIndex) }
+              onEditRequested: function(rowIndex) {
+                snippetEditorArea.text = shelfWindow.model.rawTextAt(rowIndex)
+                shelfWindow.editingSnippetIndex = rowIndex
+                snippetEditorArea.forceActiveFocus()
+              }
               onRemoveRequested: function(rowIndex) { shelfWindow.model.removeAt(rowIndex) }
+            }
+          }
+        }
+
+        // Inline Text Snippet Editor
+        Rectangle {
+          anchors.fill: parent
+          visible: shelfWindow.editingSnippetIndex >= 0
+          radius: 10
+          color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.05)
+          border.width: 1
+          border.color: shelfWindow.borderColor
+
+          ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 8
+            spacing: 6
+
+            QQC2.ScrollView {
+              Layout.fillWidth: true
+              Layout.fillHeight: true
+              clip: true
+
+              QQC2.TextArea {
+                id: snippetEditorArea
+                wrapMode: TextEdit.Wrap
+                font.pixelSize: 12
+                selectByMouse: true
+                Keys.onEscapePressed: shelfWindow.editingSnippetIndex = -1
+                Keys.onReturnPressed: function(event) {
+                  if (event.modifiers & Qt.ControlModifier) {
+                    if (shelfWindow.model.updateTextAt(shelfWindow.editingSnippetIndex, snippetEditorArea.text)) {
+                      shelfWindow.editingSnippetIndex = -1
+                    }
+                    event.accepted = true
+                  } else {
+                    event.accepted = false
+                  }
+                }
+              }
+            }
+
+            RowLayout {
+              Layout.fillWidth: true
+              spacing: 4
+
+              QQC2.Button {
+                text: qsTr("Save")
+                icon.name: "dialog-ok-apply"
+                onClicked: {
+                  if (shelfWindow.model.updateTextAt(shelfWindow.editingSnippetIndex, snippetEditorArea.text)) {
+                    shelfWindow.editingSnippetIndex = -1
+                  }
+                }
+              }
+
+              QQC2.Button {
+                text: qsTr(".txt")
+                icon.name: "document-save"
+                QQC2.ToolTip.visible: hovered
+                QQC2.ToolTip.text: qsTr("Save snippet as .txt file")
+                onClicked: {
+                  shelfWindow.actions.saveTextItemAsFile(shelfWindow.editingSnippetIndex, "txt", snippetEditorArea.text)
+                  shelfWindow.editingSnippetIndex = -1
+                }
+              }
+
+              QQC2.Button {
+                text: qsTr(".md")
+                icon.name: "document-save-as"
+                QQC2.ToolTip.visible: hovered
+                QQC2.ToolTip.text: qsTr("Save snippet as .md file")
+                onClicked: {
+                  shelfWindow.actions.saveTextItemAsFile(shelfWindow.editingSnippetIndex, "md", snippetEditorArea.text)
+                  shelfWindow.editingSnippetIndex = -1
+                }
+              }
+
+              Item { Layout.fillWidth: true }
+
+              QQC2.ToolButton {
+                icon.name: "dialog-cancel"
+                display: QQC2.AbstractButton.IconOnly
+                QQC2.ToolTip.visible: hovered
+                QQC2.ToolTip.text: qsTr("Cancel")
+                onClicked: shelfWindow.editingSnippetIndex = -1
+              }
             }
           }
         }

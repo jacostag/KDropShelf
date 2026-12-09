@@ -107,6 +107,36 @@ private Q_SLOTS:
       QCOMPARE(cb->text(), QStringLiteral("Copy me directly"));
     }
   }
+
+  void testSaveTextSnippetAsTxtAndMd() {
+    QTemporaryDir workDir;
+    QVERIFY(workDir.isValid());
+
+    AppSettings settings(workDir.filePath(QStringLiteral("testrc")), false);
+    settings.setArchiveOutputDir(workDir.filePath(QStringLiteral("exports")));
+
+    ShelfModel model(workDir.filePath(QStringLiteral("staging")));
+    QVERIFY(model.addText(QStringLiteral("Initial snippet body")));
+
+    ActionEngine engine(&model, &settings);
+    QSignalSpy toastSpy(&engine, &ActionEngine::toastMessage);
+
+    const QString txtPath = engine.saveTextItemAsFile(0, QStringLiteral("txt"));
+    QVERIFY(!txtPath.isEmpty());
+    QVERIFY(txtPath.endsWith(QStringLiteral(".txt")));
+    QVERIFY(QFileInfo::exists(txtPath));
+    QCOMPARE(model.count(), 2);
+
+    const QString mdPath = engine.saveTextItemAsFile(0, QStringLiteral("md"), QStringLiteral("# Heading\nUpdated body"));
+    QVERIFY(!mdPath.isEmpty());
+    QVERIFY(mdPath.endsWith(QStringLiteral(".md")));
+    QFile mdFile(mdPath);
+    QVERIFY(mdFile.open(QIODevice::ReadOnly));
+    QCOMPARE(QString::fromUtf8(mdFile.readAll()), QStringLiteral("# Heading\nUpdated body"));
+    QCOMPARE(model.rawTextAt(0), QStringLiteral("# Heading\nUpdated body"));
+    QCOMPARE(model.count(), 3);
+    QCOMPARE(toastSpy.count(), 2);
+  }
 };
 
 QTEST_MAIN(TestActionEngine)
