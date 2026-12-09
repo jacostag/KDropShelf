@@ -34,6 +34,7 @@ public:
 
   Q_INVOKABLE void createArchive(const QString &formatOverride = QString());
   Q_INVOKABLE void copyPaths();
+  Q_INVOKABLE void copyItem(int index);
   Q_INVOKABLE int pasteClipboard();
   Q_INVOKABLE void refreshKdeConnectDevices();
   Q_INVOKABLE void shareViaKdeConnect(const QString &deviceId = QString());

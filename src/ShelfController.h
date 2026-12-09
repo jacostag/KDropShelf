@@ -55,6 +55,7 @@ public:
   Q_INVOKABLE void summonAtEdge(int localX, int localY);
   Q_INVOKABLE void showShelf();
   Q_INVOKABLE void hideShelf();
+  Q_INVOKABLE void hideShelfFor(int shelfId);
   Q_INVOKABLE void toggleShelf();
 
   Q_INVOKABLE void beginWindowDrag();

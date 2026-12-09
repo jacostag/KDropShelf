@@ -217,6 +217,35 @@ void ActionEngine::copyPaths() {
   }
 }
 
+void ActionEngine::copyItem(int index) {
+  if (!m_model || index < 0 || index >= m_model->count()) {
+    return;
+  }
+
+  const ShelfItem &item = m_model->items().at(index);
+  QString text;
+  if (item.kind == QStringLiteral("text") && !item.rawText.isEmpty()) {
+    text = item.rawText;
+  } else {
+    const QString format = m_settings ? m_settings->pathCopyFormat() : QStringLiteral("newline");
+    text = formatPaths({item}, format);
+  }
+
+  if (text.isEmpty()) {
+    return;
+  }
+
+  if (QClipboard *cb = QGuiApplication::clipboard()) {
+    cb->setText(text);
+    Q_EMIT toastMessage(
+      item.kind == QStringLiteral("text")
+        ? QStringLiteral("Copied text to clipboard")
+        : QStringLiteral("Copied %1").arg(item.name),
+      false
+    );
+  }
+}
+
 int ActionEngine::pasteClipboard() {
   if (!m_model) {
     return 0;

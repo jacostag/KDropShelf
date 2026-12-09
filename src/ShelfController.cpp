@@ -855,9 +855,14 @@ void ShelfController::showShelf() {
 }
 
 void ShelfController::hideShelf() {
-  ShelfSlot *primary = ensurePrimarySlot();
-  if (primary && primary->window && primary->window->isVisible()) {
-    primary->window->hide();
+  hideShelfFor(0);
+}
+
+void ShelfController::hideShelfFor(int shelfId) {
+  if (ShelfSlot *slot = findShelf(shelfId)) {
+    if (slot->window && slot->window->isVisible()) {
+      slot->window->hide();
+    }
   }
 }
 

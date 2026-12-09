@@ -140,6 +140,11 @@ private Q_SLOTS:
     controller.toggleShelf();
     QVERIFY(controller.shelfVisible());
 
+    // hideShelfFor on secondary hides without destroying it
+    controller.hideShelfFor(secondId);
+    QCOMPARE(controller.shelfCount(), 2);
+    QVERIFY(controller.modelForShelf(secondId) != nullptr);
+
     // Closing secondary destroys it and removes its items from total count
     controller.closeShelf(secondId);
     QCOMPARE(controller.shelfCount(), 1);

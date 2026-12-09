@@ -13,7 +13,9 @@ Rectangle {
   required property string iconName
   required property bool hasThumbnail
   required property string thumbnailUrl
+  property bool selected: false
 
+  signal clicked(int rowIndex)
   signal dragRequested(int rowIndex)
   signal openRequested(int rowIndex)
   signal editRequested(int rowIndex)
@@ -22,11 +24,13 @@ Rectangle {
 
   implicitHeight: 48
   radius: 8
-  color: rowMouse.containsMouse
-    ? Qt.rgba(Kirigami.Theme.highlightColor.r, Kirigami.Theme.highlightColor.g, Kirigami.Theme.highlightColor.b, 0.14)
+  color: (delegateRoot.selected || rowMouse.containsMouse)
+    ? Qt.rgba(Kirigami.Theme.highlightColor.r, Kirigami.Theme.highlightColor.g, Kirigami.Theme.highlightColor.b, delegateRoot.selected ? 0.22 : 0.14)
     : Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.05)
-  border.width: 1
-  border.color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.12)
+  border.width: delegateRoot.selected ? 1.5 : 1
+  border.color: delegateRoot.selected
+    ? Kirigami.Theme.highlightColor
+    : Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.12)
 
   MouseArea {
     id: rowMouse
@@ -53,6 +57,10 @@ Rectangle {
           delegateRoot.dragRequested(delegateRoot.index)
         }
       }
+    }
+
+    onClicked: {
+      delegateRoot.clicked(delegateRoot.index)
     }
 
     onDoubleClicked: {

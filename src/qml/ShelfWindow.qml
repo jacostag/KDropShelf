@@ -31,6 +31,7 @@ Window {
   property bool renamingActive: false
   readonly property bool overlayActive: editingSnippetIndex >= 0 || renamingActive || shelfWindow.actions.lanShareActive
   property bool expandedList: false
+  property int selectedIndex: -1
   property string toastText: ""
   property bool toastIsError: false
 
@@ -49,6 +50,17 @@ Window {
 
   Behavior on height {
     NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
+  }
+
+  Connections {
+    target: shelfWindow.model
+    function onCountChanged() {
+      if (shelfWindow.model.count === 0) {
+        shelfWindow.selectedIndex = -1
+      } else if (shelfWindow.selectedIndex >= shelfWindow.model.count) {
+        shelfWindow.selectedIndex = shelfWindow.model.count - 1
+      }
+    }
   }
 
   Connections {
@@ -167,6 +179,108 @@ Window {
     border.width: dropArea.containsDrag ? 2 : 1
     border.color: dropArea.containsDrag ? Kirigami.Theme.highlightColor : shelfWindow.borderColor
     opacity: shelfWindow.model.isDraggingOut ? 0.35 : 1.0
+    focus: !shelfWindow.editingTitle && shelfWindow.editingSnippetIndex < 0 && !shelfWindow.renamingActive
+
+    Keys.onPressed: function(event) {
+      if (shelfWindow.editingTitle || shelfWindow.editingSnippetIndex >= 0 || shelfWindow.renamingActive) {
+        return
+      }
+
+      const ctrl = (event.modifiers & Qt.ControlModifier) !== 0
+      const shift = (event.modifiers & Qt.ShiftModifier) !== 0
+
+      if (event.key === Qt.Key_Escape) {
+        if (shelfWindow.actions.lanShareActive) {
+          shelfWindow.actions.stopLanShare()
+        } else {
+          shelfController.hideShelfFor(shelfWindow.shelfId)
+        }
+        event.accepted = true
+        return
+      }
+
+      if (ctrl && event.key === Qt.Key_V) {
+        shelfWindow.actions.pasteClipboard()
+        event.accepted = true
+        return
+      }
+
+      if (ctrl && event.key === Qt.Key_C) {
+        if (shelfWindow.expandedList && shelfWindow.selectedIndex >= 0 && shelfWindow.selectedIndex < shelfWindow.model.count) {
+          shelfWindow.actions.copyItem(shelfWindow.selectedIndex)
+        } else if (shelfWindow.model.count > 0) {
+          shelfWindow.actions.copyPaths()
+        }
+        event.accepted = true
+        return
+      }
+
+      if (ctrl && event.key === Qt.Key_N) {
+        shelfController.createShelf("", shelfWindow.shelfId)
+        event.accepted = true
+        return
+      }
+
+      if (event.key === Qt.Key_Tab || (ctrl && event.key === Qt.Key_L)) {
+        if (shelfWindow.model.count > 0) {
+          shelfWindow.expandedList = !shelfWindow.expandedList
+          if (shelfWindow.expandedList && shelfWindow.selectedIndex < 0) {
+            shelfWindow.selectedIndex = 0
+          }
+        }
+        event.accepted = true
+        return
+      }
+
+      if (event.key === Qt.Key_Down) {
+        if (shelfWindow.model.count > 0) {
+          if (!shelfWindow.expandedList) {
+            shelfWindow.expandedList = true
+            shelfWindow.selectedIndex = 0
+          } else {
+            shelfWindow.selectedIndex = Math.min(shelfWindow.model.count - 1, shelfWindow.selectedIndex + 1)
+          }
+          itemListView.positionViewAtIndex(shelfWindow.selectedIndex, ListView.Contain)
+        }
+        event.accepted = true
+        return
+      }
+
+      if (event.key === Qt.Key_Up) {
+        if (shelfWindow.model.count > 0) {
+          if (!shelfWindow.expandedList) {
+            shelfWindow.expandedList = true
+            shelfWindow.selectedIndex = shelfWindow.model.count - 1
+          } else {
+            shelfWindow.selectedIndex = Math.max(0, shelfWindow.selectedIndex - 1)
+          }
+          itemListView.positionViewAtIndex(shelfWindow.selectedIndex, ListView.Contain)
+        }
+        event.accepted = true
+        return
+      }
+
+      if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+        if (shelfWindow.expandedList && shelfWindow.selectedIndex >= 0 && shelfWindow.selectedIndex < shelfWindow.model.count) {
+          shelfWindow.actions.openItem(shelfWindow.selectedIndex)
+        } else if (shelfWindow.model.count > 0) {
+          shelfWindow.expandedList = true
+          shelfWindow.selectedIndex = 0
+        }
+        event.accepted = true
+        return
+      }
+
+      if (event.key === Qt.Key_Delete || event.key === Qt.Key_Backspace) {
+        if (ctrl && shift && shelfWindow.model.count > 0) {
+          shelfWindow.model.clear()
+        } else if (shelfWindow.expandedList && shelfWindow.selectedIndex >= 0 && shelfWindow.selectedIndex < shelfWindow.model.count) {
+          shelfWindow.model.removeAt(shelfWindow.selectedIndex)
+        }
+        event.accepted = true
+        return
+      }
+    }
 
     Behavior on opacity {
       NumberAnimation { duration: 120 }
@@ -542,6 +656,11 @@ Window {
             spacing: 5
             delegate: ItemDelegate {
               width: itemListView.width
+              selected: index === shelfWindow.selectedIndex
+              onClicked: function(rowIndex) {
+                shelfWindow.selectedIndex = rowIndex
+                card.forceActiveFocus()
+              }
               onDragRequested: function(rowIndex) { shelfWindow.model.startDragSingle(rowIndex, shelfWindow.moveMode) }
               onOpenRequested: function(rowIndex) { shelfWindow.actions.openItem(rowIndex) }
               onEditRequested: function(rowIndex) {

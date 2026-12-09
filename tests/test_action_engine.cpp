@@ -283,6 +283,32 @@ private Q_SLOTS:
     QCOMPARE(args.at(0).toBool(), true);
     QCOMPARE(args.at(1).toString(), QStringLiteral("https://example.invalid/ok"));
   }
+
+  void testCopySingleItem() {
+    QTemporaryDir workDir;
+    QVERIFY(workDir.isValid());
+
+    const QString fileA = workDir.filePath(QStringLiteral("alpha.txt"));
+    QFile f(fileA);
+    QVERIFY(f.open(QIODevice::WriteOnly));
+    f.write("alpha");
+    f.close();
+
+    AppSettings settings(workDir.filePath(QStringLiteral("testrc")), false);
+    ShelfModel model(workDir.filePath(QStringLiteral("staging")));
+    QCOMPARE(model.addUrls({QUrl::fromLocalFile(fileA)}), 1);
+    QVERIFY(model.addText(QStringLiteral("Single snippet text")));
+
+    ActionEngine engine(&model, &settings);
+    QSignalSpy toastSpy(&engine, &ActionEngine::toastMessage);
+
+    engine.copyItem(0);
+    engine.copyItem(1);
+    QCOMPARE(toastSpy.count(), 2);
+    if (QClipboard *cb = QGuiApplication::clipboard()) {
+      QCOMPARE(cb->text(), QStringLiteral("Single snippet text"));
+    }
+  }
 };
 
 QTEST_MAIN(TestActionEngine)
