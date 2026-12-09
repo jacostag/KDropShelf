@@ -1,0 +1,227 @@
+import QtQuick
+import QtQuick.Controls as QQC2
+import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
+
+Kirigami.ApplicationWindow {
+  id: settingsWindow
+
+  title: qsTr("KDropShelf Settings")
+  width: 560
+  height: 620
+  minimumWidth: 460
+  minimumHeight: 480
+  visible: false
+
+  onClosing: function(close) {
+    close.accepted = false
+    settingsWindow.hide()
+  }
+
+  pageStack.initialPage: Kirigami.ScrollablePage {
+    title: qsTr("Preferences")
+
+    actions: [
+      Kirigami.Action {
+        text: qsTr("Reset Defaults")
+        icon.name: "edit-undo"
+        onTriggered: appSettings.resetDefaults()
+      }
+    ]
+
+    Kirigami.FormLayout {
+      width: parent.width
+
+      Kirigami.Separator {
+        Kirigami.FormData.isSection: true
+        Kirigami.FormData.label: qsTr("Summoning Triggers")
+      }
+
+      RowLayout {
+        Kirigami.FormData.label: qsTr("Global shortcut:")
+        spacing: 8
+
+        QQC2.CheckBox {
+          text: qsTr("Enable (default Meta+Shift+D)")
+          checked: appSettings.enableGlobalShortcut
+          onToggled: appSettings.enableGlobalShortcut = checked
+        }
+
+        QQC2.Button {
+          text: qsTr("Configure in Plasma...")
+          icon.name: "configure-shortcuts"
+          onClicked: appSettings.openGlobalShortcutsKcm()
+        }
+      }
+
+      QQC2.CheckBox {
+        Kirigami.FormData.label: qsTr("Cursor shake (KWin 6):")
+        text: qsTr("Summon shelf when shaking cursor rapidly")
+        checked: appSettings.enableCursorShake
+        onToggled: appSettings.enableCursorShake = checked
+      }
+
+      RowLayout {
+        Kirigami.FormData.label: qsTr("Shake reversals:")
+        enabled: appSettings.enableCursorShake
+        spacing: 8
+
+        QQC2.SpinBox {
+          from: 2
+          to: 10
+          value: appSettings.shakeReversals
+          onValueModified: appSettings.shakeReversals = value
+        }
+
+        QQC2.Label {
+          text: qsTr("within %1 ms").arg(appSettings.shakeWindowMs)
+          color: Kirigami.Theme.disabledTextColor
+        }
+      }
+
+      QQC2.SpinBox {
+        Kirigami.FormData.label: qsTr("Shake time window (ms):")
+        enabled: appSettings.enableCursorShake
+        from: 150
+        to: 1500
+        stepSize: 20
+        value: appSettings.shakeWindowMs
+        onValueModified: appSettings.shakeWindowMs = value
+      }
+
+      QQC2.SpinBox {
+        Kirigami.FormData.label: qsTr("Shake min travel (px):")
+        enabled: appSettings.enableCursorShake
+        from: 15
+        to: 300
+        stepSize: 5
+        value: appSettings.shakeMinDistancePx
+        onValueModified: appSettings.shakeMinDistancePx = value
+      }
+
+      QQC2.CheckBox {
+        Kirigami.FormData.label: qsTr("Screen-edge hot-strip:")
+        text: qsTr("Reveal shelf when dragging files to screen edge")
+        checked: appSettings.enableEdgeZone
+        onToggled: appSettings.enableEdgeZone = checked
+      }
+
+      QQC2.ComboBox {
+        Kirigami.FormData.label: qsTr("Edge anchor:")
+        enabled: appSettings.enableEdgeZone
+        model: [
+          { text: qsTr("Right edge"), value: "right" },
+          { text: qsTr("Left edge"), value: "left" },
+          { text: qsTr("Top edge"), value: "top" }
+        ]
+        textRole: "text"
+        valueRole: "value"
+        currentIndex: Math.max(0, indexOfValue(appSettings.edgeAnchor))
+        onActivated: appSettings.edgeAnchor = currentValue
+      }
+
+      QQC2.SpinBox {
+        Kirigami.FormData.label: qsTr("Edge strip width (px):")
+        enabled: appSettings.enableEdgeZone
+        from: 4
+        to: 32
+        value: appSettings.edgeStripWidthPx
+        onValueModified: appSettings.edgeStripWidthPx = value
+      }
+
+      QQC2.SpinBox {
+        Kirigami.FormData.label: qsTr("Edge hover dwell (ms):")
+        enabled: appSettings.enableEdgeZone
+        from: 50
+        to: 1500
+        stepSize: 20
+        value: appSettings.edgeHoverDwellMs
+        onValueModified: appSettings.edgeHoverDwellMs = value
+      }
+
+      Kirigami.Separator {
+        Kirigami.FormData.isSection: true
+        Kirigami.FormData.label: qsTr("Shelf Behavior & Appearance")
+      }
+
+      QQC2.CheckBox {
+        Kirigami.FormData.label: qsTr("Auto-hide:")
+        text: qsTr("Hide shelf automatically after dragging items out")
+        checked: appSettings.autoHideAfterDragOut
+        onToggled: appSettings.autoHideAfterDragOut = checked
+      }
+
+      QQC2.CheckBox {
+        Kirigami.FormData.label: qsTr("KWin blur-behind:")
+        text: qsTr("Enable frosted translucent background")
+        checked: appSettings.enableBlur
+        onToggled: appSettings.enableBlur = checked
+      }
+
+      QQC2.CheckBox {
+        Kirigami.FormData.label: qsTr("Pin shelf:")
+        text: qsTr("Keep shelf pinned open")
+        checked: appSettings.pinned
+        onToggled: appSettings.pinned = checked
+      }
+
+      Kirigami.Separator {
+        Kirigami.FormData.isSection: true
+        Kirigami.FormData.label: qsTr("Quick Actions")
+      }
+
+      QQC2.ComboBox {
+        Kirigami.FormData.label: qsTr("Archive format:")
+        model: [
+          { text: qsTr("Zstandard tarball (.tar.zst)"), value: "tar.zst" },
+          { text: qsTr("ZIP archive (.zip)"), value: "zip" }
+        ]
+        textRole: "text"
+        valueRole: "value"
+        currentIndex: Math.max(0, indexOfValue(appSettings.defaultArchiveFormat))
+        onActivated: appSettings.defaultArchiveFormat = currentValue
+      }
+
+      QQC2.SpinBox {
+        Kirigami.FormData.label: qsTr("Zstd compression level:")
+        enabled: appSettings.defaultArchiveFormat === "tar.zst"
+        from: 1
+        to: 19
+        value: appSettings.zstdCompressionLevel
+        onValueModified: appSettings.zstdCompressionLevel = value
+      }
+
+      QQC2.TextField {
+        Kirigami.FormData.label: qsTr("Archive output folder:")
+        Layout.fillWidth: true
+        text: appSettings.archiveOutputDir
+        onEditingFinished: appSettings.archiveOutputDir = text
+      }
+
+      QQC2.ComboBox {
+        Kirigami.FormData.label: qsTr("Copy paths format:")
+        model: [
+          { text: qsTr("Newline-separated"), value: "newline" },
+          { text: qsTr("Shell-quoted (space-separated)"), value: "quoted" },
+          { text: qsTr("file:// URI list"), value: "uri" }
+        ]
+        textRole: "text"
+        valueRole: "value"
+        currentIndex: Math.max(0, indexOfValue(appSettings.pathCopyFormat))
+        onActivated: appSettings.pathCopyFormat = currentValue
+      }
+
+      QQC2.ComboBox {
+        Kirigami.FormData.label: qsTr("KDE Connect sharing:")
+        model: [
+          { text: qsTr("Show device picker menu"), value: "picker" },
+          { text: qsTr("Auto-send to first reachable device"), value: "auto-first" }
+        ]
+        textRole: "text"
+        valueRole: "value"
+        currentIndex: Math.max(0, indexOfValue(appSettings.kdeConnectMode))
+        onActivated: appSettings.kdeConnectMode = currentValue
+      }
+    }
+  }
+}

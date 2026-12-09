@@ -1,0 +1,136 @@
+import QtQuick
+import QtQuick.Controls as QQC2
+import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
+
+Rectangle {
+  id: delegateRoot
+
+  required property int index
+  required property string name
+  required property string kind
+  required property string formattedSize
+  required property string iconName
+  required property bool hasThumbnail
+  required property string thumbnailUrl
+
+  signal dragRequested(int rowIndex)
+  signal openRequested(int rowIndex)
+  signal removeRequested(int rowIndex)
+
+  implicitHeight: 48
+  radius: 8
+  color: rowMouse.containsMouse
+    ? Qt.rgba(Kirigami.Theme.highlightColor.r, Kirigami.Theme.highlightColor.g, Kirigami.Theme.highlightColor.b, 0.14)
+    : Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.05)
+  border.width: 1
+  border.color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.12)
+
+  MouseArea {
+    id: rowMouse
+    anchors.fill: parent
+    hoverEnabled: true
+    cursorShape: Qt.OpenHandCursor
+
+    property real pressX: 0
+    property real pressY: 0
+    property bool dragTriggered: false
+
+    onPressed: function(mouse) {
+      pressX = mouse.x
+      pressY = mouse.y
+      dragTriggered = false
+    }
+
+    onPositionChanged: function(mouse) {
+      if (pressed && !dragTriggered) {
+        const dx = mouse.x - pressX
+        const dy = mouse.y - pressY
+        if ((dx * dx + dy * dy) > 64) {
+          dragTriggered = true
+          delegateRoot.dragRequested(delegateRoot.index)
+        }
+      }
+    }
+
+    onDoubleClicked: {
+      delegateRoot.openRequested(delegateRoot.index)
+    }
+  }
+
+  RowLayout {
+    anchors.fill: parent
+    anchors.leftMargin: 8
+    anchors.rightMargin: 6
+    spacing: 8
+
+    Rectangle {
+      Layout.preferredWidth: 32
+      Layout.preferredHeight: 32
+      radius: 6
+      clip: true
+      color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.08)
+
+      Image {
+        anchors.fill: parent
+        visible: delegateRoot.hasThumbnail
+        source: delegateRoot.hasThumbnail ? delegateRoot.thumbnailUrl : ""
+        fillMode: Image.PreserveAspectCrop
+        asynchronous: true
+        cache: false
+      }
+
+      Kirigami.Icon {
+        anchors.centerIn: parent
+        width: 22
+        height: 22
+        visible: !delegateRoot.hasThumbnail
+        source: delegateRoot.iconName
+      }
+    }
+
+    ColumnLayout {
+      Layout.fillWidth: true
+      spacing: 1
+
+      QQC2.Label {
+        Layout.fillWidth: true
+        text: delegateRoot.name
+        elide: Text.ElideMiddle
+        font.weight: Font.Medium
+        font.pixelSize: 12
+        color: Kirigami.Theme.textColor
+      }
+
+      QQC2.Label {
+        Layout.fillWidth: true
+        text: delegateRoot.kind.toUpperCase() + " • " + delegateRoot.formattedSize
+        elide: Text.ElideRight
+        font.pixelSize: 10
+        color: Kirigami.Theme.disabledTextColor
+      }
+    }
+
+    QQC2.ToolButton {
+      icon.name: "document-open"
+      display: QQC2.AbstractButton.IconOnly
+      flat: true
+      implicitWidth: 26
+      implicitHeight: 26
+      QQC2.ToolTip.visible: hovered
+      QQC2.ToolTip.text: qsTr("Open")
+      onClicked: delegateRoot.openRequested(delegateRoot.index)
+    }
+
+    QQC2.ToolButton {
+      icon.name: "window-close"
+      display: QQC2.AbstractButton.IconOnly
+      flat: true
+      implicitWidth: 26
+      implicitHeight: 26
+      QQC2.ToolTip.visible: hovered
+      QQC2.ToolTip.text: qsTr("Remove")
+      onClicked: delegateRoot.removeRequested(delegateRoot.index)
+    }
+  }
+}
