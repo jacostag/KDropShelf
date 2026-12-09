@@ -126,10 +126,12 @@ Window {
           id: dragHeaderArea
           anchors.fill: parent
           cursorShape: Qt.SizeAllCursor
+          preventStealing: true
           property point lastPos: Qt.point(0, 0)
 
           onPressed: function(mouse) {
             lastPos = Qt.point(mouse.x, mouse.y)
+            shelfController.beginWindowDrag()
           }
           onPositionChanged: function(mouse) {
             if (pressed) {
@@ -140,6 +142,8 @@ Window {
               }
             }
           }
+          onReleased: shelfController.endWindowDrag()
+          onCanceled: shelfController.endWindowDrag()
         }
 
         RowLayout {
@@ -227,6 +231,29 @@ Window {
             : Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.04)
           border.width: 1
           border.color: dropArea.containsDrag ? Kirigami.Theme.highlightColor : shelfWindow.borderColor
+
+          MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.SizeAllCursor
+            preventStealing: true
+            property point lastPos: Qt.point(0, 0)
+
+            onPressed: function(mouse) {
+              lastPos = Qt.point(mouse.x, mouse.y)
+              shelfController.beginWindowDrag()
+            }
+            onPositionChanged: function(mouse) {
+              if (pressed) {
+                const dx = Math.round(mouse.x - lastPos.x)
+                const dy = Math.round(mouse.y - lastPos.y)
+                if (dx !== 0 || dy !== 0) {
+                  shelfController.moveBy(dx, dy)
+                }
+              }
+            }
+            onReleased: shelfController.endWindowDrag()
+            onCanceled: shelfController.endWindowDrag()
+          }
 
           ColumnLayout {
             anchors.centerIn: parent

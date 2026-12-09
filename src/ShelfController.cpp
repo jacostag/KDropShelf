@@ -57,6 +57,12 @@ ShelfController::ShelfController(AppSettings *settings, ShelfModel *model, QObje
   , m_settings(settings)
   , m_model(model)
 {
+  m_moveCommitFallbackTimer.setSingleShot(true);
+  m_moveCommitFallbackTimer.setInterval(32);
+  connect(&m_moveCommitFallbackTimer, &QTimer::timeout, this, [this]() {
+    m_moveCommitPending = false;
+  });
+
   if (m_settings) {
     connect(m_settings, &AppSettings::edgeConfigChanged, this, &ShelfController::configureEdgeSurface);
     connect(m_settings, &AppSettings::enableBlurChanged, this, &ShelfController::updateBlurMask);
@@ -89,6 +95,10 @@ void ShelfController::attachShelfWindow(QQuickWindow *window) {
   });
   connect(m_shelfWindow, &QWindow::widthChanged, this, &ShelfController::updateBlurMask);
   connect(m_shelfWindow, &QWindow::heightChanged, this, &ShelfController::updateBlurMask);
+  connect(m_shelfWindow, &QQuickWindow::frameSwapped, this, [this]() {
+    m_moveCommitPending = false;
+    m_moveCommitFallbackTimer.stop();
+  }, Qt::QueuedConnection);
 
   configureShelfSurface();
 }
@@ -208,6 +218,7 @@ QMargins ShelfController::clampToScreen(const QPoint &cursorGlobalPos,
 }
 
 void ShelfController::applyShelfMargins(const QMargins &margins, QScreen *screen) {
+  const bool screenChanged = (screen != m_currentScreen);
   m_currentMargins = margins;
   m_currentScreen = screen;
 
@@ -217,8 +228,13 @@ void ShelfController::applyShelfMargins(const QMargins &margins, QScreen *screen
 
   if (isWayland()) {
     auto *layer = LayerShellQt::Window::get(m_shelfWindow);
-    setLayerScreen(layer, m_shelfWindow, screen);
+    if (screenChanged || !m_shelfWindow->isVisible()) {
+      setLayerScreen(layer, m_shelfWindow, screen);
+    }
     layer->setMargins(margins);
+    if (m_shelfWindow->isVisible()) {
+      m_shelfWindow->update();
+    }
   } else {
     const QRect geom = screen ? screen->availableGeometry() : QRect(0, 0, 1920, 1080);
     m_shelfWindow->setPosition(geom.x() + margins.left(), geom.y() + margins.top());
@@ -287,8 +303,28 @@ void ShelfController::showShelf() {
       m_shelfWindow->width() > 0 ? m_shelfWindow->width() : 340,
       m_shelfWindow->height() > 0 ? m_shelfWindow->height() : 280
     );
-    const QPoint defaultPos(avail.right() - size.width() / 2 - 24, avail.center().y());
-    summonAt(defaultPos.x(), defaultPos.y(), true);
+
+    if (m_hasCustomPosition) {
+      const int maxLeft = std::max(8, avail.width() - size.width() - 8);
+      const int maxTop = std::max(8, avail.height() - size.height() - 8);
+      const QMargins clamped(
+        std::clamp(m_currentMargins.left(), 8, maxLeft),
+        std::clamp(m_currentMargins.top(), 8, maxTop),
+        0,
+        0
+      );
+      if (isWayland()) {
+        auto *layer = LayerShellQt::Window::get(m_shelfWindow);
+        setLayerActivateOnShow(layer, true);
+      }
+      applyShelfMargins(clamped, screen);
+      m_shelfWindow->show();
+      m_shelfWindow->requestActivate();
+      updateBlurMask();
+    } else {
+      const QPoint defaultPos(avail.right() - size.width() / 2 - 24, avail.center().y());
+      summonAt(defaultPos.x(), defaultPos.y(), true);
+    }
   } else {
     m_shelfWindow->requestActivate();
   }
@@ -308,9 +344,22 @@ void ShelfController::toggleShelf() {
   }
 }
 
+void ShelfController::beginWindowDrag() {
+  m_moveCommitPending = false;
+  m_moveCommitFallbackTimer.stop();
+}
+
 void ShelfController::moveBy(int dx, int dy) {
-  if (!m_shelfWindow) {
+  if (!m_shelfWindow || (dx == 0 && dy == 0)) {
     return;
+  }
+
+  if (isWayland() && m_shelfWindow->isVisible()) {
+    if (m_moveCommitPending) {
+      return;
+    }
+    m_moveCommitPending = true;
+    m_moveCommitFallbackTimer.start();
   }
 
   QScreen *screen = m_currentScreen
@@ -326,7 +375,13 @@ void ShelfController::moveBy(int dx, int dy) {
   const int newLeft = std::clamp(m_currentMargins.left() + dx, 8, maxLeft);
   const int newTop = std::clamp(m_currentMargins.top() + dy, 8, maxTop);
 
+  m_hasCustomPosition = true;
   applyShelfMargins(QMargins(newLeft, newTop, 0, 0), screen);
+}
+
+void ShelfController::endWindowDrag() {
+  m_moveCommitPending = false;
+  m_moveCommitFallbackTimer.stop();
 }
 
 void ShelfController::openSettings() {

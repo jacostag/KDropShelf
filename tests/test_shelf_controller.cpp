@@ -2,6 +2,7 @@
 
 #include <QMargins>
 #include <QPoint>
+#include <QQuickWindow>
 #include <QRect>
 #include <QSize>
 #include <QTest>
@@ -37,6 +38,29 @@ private Q_SLOTS:
     const QMargins m = ShelfController::clampToScreen(QPoint(2500, 300), shelf, avail, 12);
     QCOMPARE(m.left(), (2500 - 1920) - 174);
     QCOMPARE(m.top(), (300 - 44) - 36);
+  }
+
+  void testMoveByClampsAndRemembersPosition() {
+    ShelfController controller(nullptr, nullptr);
+    QQuickWindow win;
+    win.resize(348, 276);
+    controller.attachShelfWindow(&win);
+
+    QVERIFY(!controller.hasCustomPosition());
+    const QMargins before = controller.currentMargins();
+
+    controller.beginWindowDrag();
+    controller.moveBy(40, 25);
+    controller.endWindowDrag();
+
+    QVERIFY(controller.hasCustomPosition());
+    QCOMPARE(controller.currentMargins().left(), before.left() + 40);
+    QCOMPARE(controller.currentMargins().top(), before.top() + 25);
+
+    // Negative overflow clamps cleanly to minimum 8px margin
+    controller.moveBy(-5000, -5000);
+    QCOMPARE(controller.currentMargins().left(), 8);
+    QCOMPARE(controller.currentMargins().top(), 8);
   }
 };
 
