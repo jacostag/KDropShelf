@@ -571,11 +571,9 @@ Window {
 
           QQC2.ToolButton {
             icon.name: shelfWindow.moveMode ? "edit-cut" : "edit-copy"
-            text: shelfWindow.moveMode ? qsTr("Move") : qsTr("Copy")
-            display: QQC2.AbstractButton.TextBesideIcon
+            display: QQC2.AbstractButton.IconOnly
             checkable: true
             checked: shelfWindow.moveMode
-            font.pixelSize: 10
             QQC2.ToolTip.visible: hovered
             QQC2.ToolTip.text: shelfWindow.moveMode
               ? qsTr("Drag-out mode: Move (hold Shift to Copy)")
