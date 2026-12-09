@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Service
+X-KDE-ServiceTypes=KonqPopupMenu/Plugin
+MimeType=all/all;
+Actions=SendToKDropShelf;
+Icon=folder-drag-accept
+
+[Desktop Action SendToKDropShelf]
+Name=Send to KDropShelf
+Icon=folder-drag-accept
+Exec=kdropshelf --add %F

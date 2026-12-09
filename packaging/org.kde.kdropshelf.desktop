@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=KDropShelf
+GenericName=Floating Drag-and-Drop Shelf
+Comment=Dropover-style floating staging shelf for KDE Plasma 6 Wayland
+Exec=kdropshelf --toggle
+Icon=folder-drag-accept
+Categories=Utility;KDE;Qt;
+StartupNotify=false
+NoDisplay=false

@@ -1,0 +1,13 @@
+[Unit]
+Description=KDropShelf Floating Drag-and-Drop Shelf for KDE Plasma 6 Wayland
+PartOf=graphical-session.target
+After=graphical-session.target plasma-kwin_wayland.service
+
+[Service]
+Type=simple
+ExecStart=@INSTALL_BINDIR@/kdropshelf
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=plasma-workspace.target
