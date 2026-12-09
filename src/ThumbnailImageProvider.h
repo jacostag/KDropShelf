@@ -1,15 +1,20 @@
 #pragma once
 
+#include <QPointer>
 #include <QQuickImageProvider>
+#include <QVector>
 
 class ShelfModel;
 
 class ThumbnailImageProvider : public QQuickImageProvider {
 public:
-  explicit ThumbnailImageProvider(ShelfModel *model);
+  explicit ThumbnailImageProvider(ShelfModel *model = nullptr);
+
+  void addModel(ShelfModel *model);
+  void removeModel(ShelfModel *model);
 
   QImage requestImage(const QString &id, QSize *size, const QSize &requestedSize) override;
 
 private:
-  ShelfModel *m_model = nullptr;
+  QVector<QPointer<ShelfModel>> m_models;
 };

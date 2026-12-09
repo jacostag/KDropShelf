@@ -1,5 +1,6 @@
 #include "AppSettings.h"
 #include "ShelfController.h"
+#include "ShelfModel.h"
 
 #include <QMargins>
 #include <QPoint>
@@ -92,6 +93,55 @@ private Q_SLOTS:
     controller.updateCursorPos(500, 500);
     controller.showShelf();
     QCOMPARE(controller.currentMargins(), remembered);
+  }
+
+  void testMultiShelfLifecycleAndToggle() {
+    QTemporaryDir workDir;
+    QVERIFY(workDir.isValid());
+
+    AppSettings settings(workDir.filePath(QStringLiteral("testrc")), false);
+    ShelfModel primaryModel(workDir.filePath(QStringLiteral("staging-primary")));
+    ShelfController controller(&settings, &primaryModel);
+
+    QQuickWindow primaryWin;
+    primaryWin.resize(348, 276);
+    controller.attachShelfWindow(&primaryWin);
+    controller.showShelf();
+
+    QCOMPARE(controller.shelfCount(), 1);
+    QVERIFY(primaryModel.addText(QStringLiteral("Primary item")));
+    QCOMPARE(controller.totalItemCount(), 1);
+
+    // Spawn secondary shelf
+    const int secondId = controller.createShelf(QStringLiteral("Images for slides"), 0);
+    QVERIFY(secondId > 0);
+    QCOMPARE(controller.shelfCount(), 2);
+    QCOMPARE(controller.shelfTitle(secondId), QStringLiteral("Images for slides"));
+
+    ShelfModel *secondModel = controller.modelForShelf(secondId);
+    QVERIFY(secondModel != nullptr);
+    QVERIFY(secondModel->addText(QStringLiteral("Slide note")));
+    QCOMPARE(controller.totalItemCount(), 2);
+
+    // Rename & move secondary independently
+    controller.setShelfTitle(secondId, QStringLiteral("Attachments for email"));
+    QCOMPARE(controller.shelfTitle(secondId), QStringLiteral("Attachments for email"));
+    const QMargins before = controller.currentMargins(secondId);
+    controller.moveByFor(secondId, 20, 15);
+    QCOMPARE(controller.currentMargins(secondId).left(), before.left() + 20);
+    QCOMPARE(controller.currentMargins(secondId).top(), before.top() + 15);
+
+    // Toggle hides both, then restores both
+    controller.toggleShelf();
+    QVERIFY(!controller.shelfVisible());
+    controller.toggleShelf();
+    QVERIFY(controller.shelfVisible());
+
+    // Closing secondary destroys it and removes its items from total count
+    controller.closeShelf(secondId);
+    QCOMPARE(controller.shelfCount(), 1);
+    QCOMPARE(controller.totalItemCount(), 1);
+    QVERIFY(controller.modelForShelf(secondId) == nullptr);
   }
 };
 

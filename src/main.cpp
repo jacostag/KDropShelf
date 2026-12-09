@@ -32,6 +32,7 @@ bool forwardToRunningInstance(const QCommandLineParser &parser,
                               const QCommandLineOption &hideOpt,
                               const QCommandLineOption &summonOpt,
                               const QCommandLineOption &addOpt,
+                              const QCommandLineOption &newShelfOpt,
                               const QCommandLineOption &settingsOpt) {
   QDBusConnection bus = QDBusConnection::sessionBus();
   if (!bus.isConnected() || !bus.interface()->isServiceRegistered(QString::fromLatin1(DBusService::ServiceName))) {
@@ -64,6 +65,8 @@ bool forwardToRunningInstance(const QCommandLineParser &parser,
     iface.call(QStringLiteral("Show"));
   } else if (parser.isSet(hideOpt)) {
     iface.call(QStringLiteral("Hide"));
+  } else if (parser.isSet(newShelfOpt)) {
+    iface.call(QStringLiteral("NewShelf"), parser.value(newShelfOpt));
   } else if (parser.isSet(settingsOpt)) {
     iface.call(QStringLiteral("OpenSettings"));
   } else if (parser.isSet(toggleOpt)) {
@@ -85,7 +88,7 @@ int main(int argc, char *argv[]) {
   KAboutData aboutData(
     QStringLiteral("kdropshelf"),
     i18n("KDropShelf"),
-    QStringLiteral("0.1.0"),
+    QStringLiteral("0.1.1"),
     i18n("Dropover-style floating drag-and-drop shelf for KDE Plasma 6 Wayland"),
     KAboutLicense::GPL_V3
   );
@@ -104,6 +107,7 @@ int main(int argc, char *argv[]) {
   const QCommandLineOption hideOpt(QStringLiteral("hide"), i18n("Hide the floating shelf"));
   const QCommandLineOption summonOpt(QStringLiteral("summon"), i18n("Summon shelf at X,Y coordinates"), QStringLiteral("x,y"));
   const QCommandLineOption addOpt(QStringLiteral("add"), i18n("Add file path or URI to the shelf"), QStringLiteral("uri"));
+  const QCommandLineOption newShelfOpt(QStringLiteral("new-shelf"), i18n("Spawn an additional floating shelf with optional title"), QStringLiteral("title"));
   const QCommandLineOption settingsOpt(QStringLiteral("settings"), i18n("Open KDropShelf settings"));
   const QCommandLineOption smokeExitOpt(QStringLiteral("smoke-test"), i18n("Load QML windows and exit immediately (for CI/testing)"));
 
@@ -112,6 +116,7 @@ int main(int argc, char *argv[]) {
   parser.addOption(hideOpt);
   parser.addOption(summonOpt);
   parser.addOption(addOpt);
+  parser.addOption(newShelfOpt);
   parser.addOption(settingsOpt);
   parser.addOption(smokeExitOpt);
   parser.addPositionalArgument(QStringLiteral("uris"), i18n("Optional files or URIs to add"), QStringLiteral("[uris...]"));
@@ -120,7 +125,7 @@ int main(int argc, char *argv[]) {
   aboutData.processCommandLine(&parser);
 
   if (!parser.isSet(smokeExitOpt)
-      && forwardToRunningInstance(parser, toggleOpt, showOpt, hideOpt, summonOpt, addOpt, settingsOpt)) {
+      && forwardToRunningInstance(parser, toggleOpt, showOpt, hideOpt, summonOpt, addOpt, newShelfOpt, settingsOpt)) {
     return 0;
   }
 
@@ -147,7 +152,10 @@ int main(int argc, char *argv[]) {
   });
 
   QQmlApplicationEngine engine;
-  engine.addImageProvider(QStringLiteral("shelfthumb"), new ThumbnailImageProvider(&model));
+  auto *thumbProvider = new ThumbnailImageProvider(&model);
+  engine.addImageProvider(QStringLiteral("shelfthumb"), thumbProvider);
+  controller.setQmlEngine(&engine);
+  controller.setThumbnailProvider(thumbProvider);
   engine.rootContext()->setContextProperty(QStringLiteral("appSettings"), &settings);
   engine.rootContext()->setContextProperty(QStringLiteral("shelfModel"), &model);
   engine.rootContext()->setContextProperty(QStringLiteral("actionEngine"), &actions);
@@ -172,6 +180,8 @@ int main(int argc, char *argv[]) {
     controller.showShelf();
   } else if (parser.isSet(showOpt) || parser.isSet(toggleOpt)) {
     controller.showShelf();
+  } else if (parser.isSet(newShelfOpt)) {
+    controller.createShelf(parser.value(newShelfOpt));
   } else if (parser.isSet(settingsOpt)) {
     controller.openSettings();
   }

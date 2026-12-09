@@ -45,6 +45,8 @@ QPixmap makeDragBadgePixmap(const QString &text) {
 
 } // namespace
 
+int ShelfModel::s_globalNextId = 1;
+
 ShelfModel::ShelfModel(const QString &tempBaseDir, QObject *parent)
   : QAbstractListModel(parent)
 {
@@ -166,7 +168,7 @@ bool ShelfModel::appendItem(ShelfItem item) {
   if (containsKey(item.dedupeKey)) {
     return false;
   }
-  item.id = QStringLiteral("item-%1").arg(m_nextId++);
+  item.id = QStringLiteral("item-%1").arg(s_globalNextId++);
   const int row = m_items.size();
   beginInsertRows(QModelIndex(), row, row);
   m_items.push_back(std::move(item));

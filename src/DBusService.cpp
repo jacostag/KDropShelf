@@ -69,6 +69,12 @@ void DBusService::Clear() {
   }
 }
 
+void DBusService::NewShelf(const QString &title) {
+  if (m_controller) {
+    m_controller->createShelf(title);
+  }
+}
+
 void DBusService::OpenSettings() {
   if (m_controller) {
     m_controller->openSettings();

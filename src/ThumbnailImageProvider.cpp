@@ -6,16 +6,48 @@
 
 ThumbnailImageProvider::ThumbnailImageProvider(ShelfModel *model)
   : QQuickImageProvider(QQuickImageProvider::Image)
-  , m_model(model)
 {
+  if (model) {
+    m_models.push_back(model);
+  }
+}
+
+void ThumbnailImageProvider::addModel(ShelfModel *model) {
+  if (!model) {
+    return;
+  }
+  for (const auto &existing : m_models) {
+    if (existing == model) {
+      return;
+    }
+  }
+  m_models.push_back(model);
+}
+
+void ThumbnailImageProvider::removeModel(ShelfModel *model) {
+  if (!model) {
+    return;
+  }
+  m_models.erase(
+    std::remove_if(m_models.begin(), m_models.end(), [model](const QPointer<ShelfModel> &ptr) {
+      return ptr.isNull() || ptr.data() == model;
+    }),
+    m_models.end()
+  );
 }
 
 QImage ThumbnailImageProvider::requestImage(const QString &id, QSize *size, const QSize &requestedSize) {
-  if (!m_model) {
-    return {};
+  QString path;
+  for (const auto &model : m_models) {
+    if (!model) {
+      continue;
+    }
+    path = model->localPathForId(id);
+    if (!path.isEmpty()) {
+      break;
+    }
   }
 
-  const QString path = m_model->localPathForId(id);
   if (path.isEmpty()) {
     return {};
   }

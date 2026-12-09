@@ -7,26 +7,47 @@
 #include <QQuickWindow>
 #include <QRect>
 #include <QSize>
+#include <QString>
 #include <QTimer>
+#include <memory>
+#include <vector>
 
+class ActionEngine;
 class AppSettings;
-class ShelfModel;
+class QQmlApplicationEngine;
 class QScreen;
+class ShelfModel;
+class ThumbnailImageProvider;
 
 class ShelfController : public QObject {
   Q_OBJECT
   Q_PROPERTY(bool shelfVisible READ shelfVisible NOTIFY shelfVisibleChanged)
+  Q_PROPERTY(int shelfCount READ shelfCount NOTIFY shelfCountChanged)
+  Q_PROPERTY(int totalItemCount READ totalItemCount NOTIFY totalItemCountChanged)
 
 public:
   explicit ShelfController(AppSettings *settings, ShelfModel *model, QObject *parent = nullptr);
+  ~ShelfController() override;
+
+  void setQmlEngine(QQmlApplicationEngine *engine);
+  void setThumbnailProvider(ThumbnailImageProvider *provider);
 
   void attachShelfWindow(QQuickWindow *window);
   void attachEdgeWindow(QQuickWindow *window);
   void attachSettingsWindow(QQuickWindow *window);
 
   bool shelfVisible() const;
-  QMargins currentMargins() const { return m_currentMargins; }
-  bool hasCustomPosition() const { return m_hasCustomPosition; }
+  int shelfCount() const;
+  int totalItemCount() const;
+  QMargins currentMargins(int shelfId = 0) const;
+  bool hasCustomPosition(int shelfId = 0) const;
+  QString shelfTitle(int shelfId = 0) const;
+  ShelfModel *modelForShelf(int shelfId = 0) const;
+
+  Q_INVOKABLE int createShelf(const QString &title = QString(), int sourceShelfId = 0);
+  Q_INVOKABLE void closeShelf(int shelfId);
+  Q_INVOKABLE void setShelfTitle(int shelfId, const QString &title);
+  Q_INVOKABLE void setShelfPinned(int shelfId, bool pinned);
 
   Q_INVOKABLE void summonAt(int globalX, int globalY, bool activate = false);
   Q_INVOKABLE void updateCursorPos(int globalX, int globalY);
@@ -34,9 +55,15 @@ public:
   Q_INVOKABLE void showShelf();
   Q_INVOKABLE void hideShelf();
   Q_INVOKABLE void toggleShelf();
+
   Q_INVOKABLE void beginWindowDrag();
   Q_INVOKABLE void moveBy(int dx, int dy);
   Q_INVOKABLE void endWindowDrag();
+
+  Q_INVOKABLE void beginWindowDragFor(int shelfId);
+  Q_INVOKABLE void moveByFor(int shelfId, int dx, int dy);
+  Q_INVOKABLE void endWindowDragFor(int shelfId);
+
   Q_INVOKABLE void openSettings();
   Q_INVOKABLE void updateBlurMask();
 
@@ -47,23 +74,47 @@ public:
 
 Q_SIGNALS:
   void shelfVisibleChanged();
+  void shelfCountChanged();
+  void totalItemCountChanged();
 
 private:
-  void configureShelfSurface();
+  struct ShelfSlot {
+    int id = 0;
+    bool isSecondary = false;
+    bool pinned = false;
+    QString title;
+    QPointer<QQuickWindow> window;
+    bool ownsWindow = false;
+    ShelfModel *model = nullptr;
+    ActionEngine *actions = nullptr;
+    bool ownsModelAndActions = false;
+    QMargins currentMargins{48, 48, 0, 0};
+    QPointer<QScreen> currentScreen;
+    bool hasCustomPosition = false;
+    bool moveCommitPending = false;
+    bool wasVisibleBeforeToggle = false;
+    QTimer moveCommitFallbackTimer;
+  };
+
+  ShelfSlot *findShelf(int shelfId) const;
+  ShelfSlot *ensurePrimarySlot();
+  void wireShelfWindow(ShelfSlot *slot, QQuickWindow *window);
+  void configureShelfSurface(ShelfSlot *slot);
   void configureEdgeSurface();
-  void applyShelfMargins(const QMargins &margins, QScreen *screen);
+  void applyShelfMargins(ShelfSlot *slot, const QMargins &margins, QScreen *screen);
+  void updateBlurMaskFor(ShelfSlot *slot);
+  void showSlotAt(ShelfSlot *slot, const QMargins &margins, QScreen *screen, bool activate);
   static bool isWayland();
 
   AppSettings *m_settings = nullptr;
-  ShelfModel *m_model = nullptr;
-  QPointer<QQuickWindow> m_shelfWindow;
+  ShelfModel *m_primaryModel = nullptr;
+  QQmlApplicationEngine *m_qmlEngine = nullptr;
+  ThumbnailImageProvider *m_thumbnailProvider = nullptr;
+  std::vector<std::unique_ptr<ShelfSlot>> m_shelves;
+  int m_nextShelfId = 1;
+
   QPointer<QQuickWindow> m_edgeWindow;
   QPointer<QQuickWindow> m_settingsWindow;
-  QMargins m_currentMargins{48, 48, 0, 0};
-  QPointer<QScreen> m_currentScreen;
   QPoint m_lastCursorPos;
   bool m_hasCursorPos = false;
-  bool m_hasCustomPosition = false;
-  bool m_moveCommitPending = false;
-  QTimer m_moveCommitFallbackTimer;
 };

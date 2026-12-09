@@ -94,5 +94,5 @@ private:
   QVector<ShelfItem> m_items;
   QString m_tempDirPath;
   bool m_isDraggingOut = false;
-  int m_nextId = 1;
+  static int s_globalNextId;
 };

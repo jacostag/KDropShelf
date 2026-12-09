@@ -1,16 +1,23 @@
 #include "ShelfController.h"
 
+#include "ActionEngine.h"
 #include "AppSettings.h"
 #include "ShelfModel.h"
+#include "ThumbnailImageProvider.h"
 
 #include <KWindowEffects>
 #include <LayerShellQt/Window>
 
+#include <QCoreApplication>
 #include <QCursor>
+#include <QDir>
 #include <QGuiApplication>
 #include <QPainterPath>
+#include <QQmlApplicationEngine>
+#include <QQmlComponent>
 #include <QRegion>
 #include <QScreen>
+#include <QStandardPaths>
 #include <algorithm>
 
 namespace {
@@ -50,26 +57,44 @@ void setLayerDesiredSize(LayerWin *layer, const QSize &size) {
   }
 }
 
+QString secondaryTempDir(int shelfId) {
+  QString runtimeDir = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
+  if (runtimeDir.isEmpty()) {
+    runtimeDir = QStandardPaths::writableLocation(QStandardPaths::TempLocation);
+  }
+  return QDir(runtimeDir).filePath(
+    QStringLiteral("kdropshelf/%1/shelf-%2").arg(QCoreApplication::applicationPid()).arg(shelfId)
+  );
+}
+
 } // namespace
 
 ShelfController::ShelfController(AppSettings *settings, ShelfModel *model, QObject *parent)
   : QObject(parent)
   , m_settings(settings)
-  , m_model(model)
+  , m_primaryModel(model)
 {
-  m_moveCommitFallbackTimer.setSingleShot(true);
-  m_moveCommitFallbackTimer.setInterval(32);
-  connect(&m_moveCommitFallbackTimer, &QTimer::timeout, this, [this]() {
-    m_moveCommitPending = false;
+  auto primary = std::make_unique<ShelfSlot>();
+  primary->id = 0;
+  primary->isSecondary = false;
+  primary->title = QStringLiteral("KDropShelf");
+  primary->model = m_primaryModel;
+  primary->moveCommitFallbackTimer.setSingleShot(true);
+  primary->moveCommitFallbackTimer.setInterval(32);
+  ShelfSlot *primaryRaw = primary.get();
+  connect(&primaryRaw->moveCommitFallbackTimer, &QTimer::timeout, this, [primaryRaw]() {
+    primaryRaw->moveCommitPending = false;
   });
+  m_shelves.push_back(std::move(primary));
 
   if (m_settings) {
     connect(m_settings, &AppSettings::edgeConfigChanged, this, &ShelfController::configureEdgeSurface);
     connect(m_settings, &AppSettings::enableBlurChanged, this, &ShelfController::updateBlurMask);
   }
 
-  if (m_model) {
-    connect(m_model, &ShelfModel::dragFinished, this, [this](bool accepted) {
+  if (m_primaryModel) {
+    connect(m_primaryModel, &ShelfModel::countChanged, this, &ShelfController::totalItemCountChanged);
+    connect(m_primaryModel, &ShelfModel::dragFinished, this, [this](bool accepted) {
       if (accepted && m_settings && m_settings->autoHideAfterDragOut() && !m_settings->pinned()) {
         hideShelf();
       }
@@ -77,30 +102,94 @@ ShelfController::ShelfController(AppSettings *settings, ShelfModel *model, QObje
   }
 }
 
+ShelfController::~ShelfController() {
+  for (auto &slot : m_shelves) {
+    if (!slot || !slot->isSecondary) {
+      continue;
+    }
+    if (m_thumbnailProvider && slot->model) {
+      m_thumbnailProvider->removeModel(slot->model);
+    }
+    if (slot->window) {
+      slot->window->hide();
+      if (slot->ownsWindow) {
+        delete slot->window;
+      }
+    }
+    if (slot->ownsModelAndActions) {
+      delete slot->actions;
+      delete slot->model;
+    }
+  }
+}
+
+void ShelfController::setQmlEngine(QQmlApplicationEngine *engine) {
+  m_qmlEngine = engine;
+}
+
+void ShelfController::setThumbnailProvider(ThumbnailImageProvider *provider) {
+  m_thumbnailProvider = provider;
+}
+
 bool ShelfController::isWayland() {
   return QGuiApplication::platformName().startsWith(QStringLiteral("wayland"));
 }
 
-void ShelfController::attachShelfWindow(QQuickWindow *window) {
-  m_shelfWindow = window;
-  if (!m_shelfWindow) {
+ShelfController::ShelfSlot *ShelfController::findShelf(int shelfId) const {
+  for (const auto &slot : m_shelves) {
+    if (slot && slot->id == shelfId) {
+      return slot.get();
+    }
+  }
+  return nullptr;
+}
+
+ShelfController::ShelfSlot *ShelfController::ensurePrimarySlot() {
+  return findShelf(0);
+}
+
+void ShelfController::wireShelfWindow(ShelfSlot *slot, QQuickWindow *window) {
+  if (!slot || !window) {
     return;
   }
 
-  connect(m_shelfWindow, &QWindow::visibleChanged, this, [this]() {
+  slot->window = window;
+  const int shelfId = slot->id;
+
+  connect(window, &QWindow::visibleChanged, this, [this, shelfId]() {
     Q_EMIT shelfVisibleChanged();
-    if (m_shelfWindow && m_shelfWindow->isVisible()) {
-      updateBlurMask();
+    if (ShelfSlot *s = findShelf(shelfId)) {
+      if (s->window && s->window->isVisible()) {
+        updateBlurMaskFor(s);
+      }
     }
   });
-  connect(m_shelfWindow, &QWindow::widthChanged, this, &ShelfController::updateBlurMask);
-  connect(m_shelfWindow, &QWindow::heightChanged, this, &ShelfController::updateBlurMask);
-  connect(m_shelfWindow, &QQuickWindow::frameSwapped, this, [this]() {
-    m_moveCommitPending = false;
-    m_moveCommitFallbackTimer.stop();
+  connect(window, &QWindow::widthChanged, this, [this, shelfId]() {
+    if (ShelfSlot *s = findShelf(shelfId)) {
+      updateBlurMaskFor(s);
+    }
+  });
+  connect(window, &QWindow::heightChanged, this, [this, shelfId]() {
+    if (ShelfSlot *s = findShelf(shelfId)) {
+      updateBlurMaskFor(s);
+    }
+  });
+  connect(window, &QQuickWindow::frameSwapped, this, [this, shelfId]() {
+    if (ShelfSlot *s = findShelf(shelfId)) {
+      s->moveCommitPending = false;
+      s->moveCommitFallbackTimer.stop();
+    }
   }, Qt::QueuedConnection);
 
-  configureShelfSurface();
+  configureShelfSurface(slot);
+}
+
+void ShelfController::attachShelfWindow(QQuickWindow *window) {
+  ShelfSlot *primary = ensurePrimarySlot();
+  if (!primary || !window) {
+    return;
+  }
+  wireShelfWindow(primary, window);
 }
 
 void ShelfController::attachEdgeWindow(QQuickWindow *window) {
@@ -116,15 +205,233 @@ void ShelfController::attachSettingsWindow(QQuickWindow *window) {
 }
 
 bool ShelfController::shelfVisible() const {
-  return m_shelfWindow && m_shelfWindow->isVisible();
+  for (const auto &slot : m_shelves) {
+    if (slot && slot->window && slot->window->isVisible()) {
+      return true;
+    }
+  }
+  return false;
 }
 
-void ShelfController::configureShelfSurface() {
-  if (!m_shelfWindow || !isWayland()) {
+int ShelfController::shelfCount() const {
+  return static_cast<int>(m_shelves.size());
+}
+
+int ShelfController::totalItemCount() const {
+  int total = 0;
+  for (const auto &slot : m_shelves) {
+    if (slot && slot->model) {
+      total += slot->model->count();
+    }
+  }
+  return total;
+}
+
+QMargins ShelfController::currentMargins(int shelfId) const {
+  if (const ShelfSlot *slot = findShelf(shelfId)) {
+    return slot->currentMargins;
+  }
+  return {};
+}
+
+bool ShelfController::hasCustomPosition(int shelfId) const {
+  if (const ShelfSlot *slot = findShelf(shelfId)) {
+    return slot->hasCustomPosition;
+  }
+  return false;
+}
+
+QString ShelfController::shelfTitle(int shelfId) const {
+  if (const ShelfSlot *slot = findShelf(shelfId)) {
+    return slot->title;
+  }
+  return {};
+}
+
+ShelfModel *ShelfController::modelForShelf(int shelfId) const {
+  if (const ShelfSlot *slot = findShelf(shelfId)) {
+    return slot->model;
+  }
+  return nullptr;
+}
+
+int ShelfController::createShelf(const QString &title, int sourceShelfId) {
+  const int newId = m_nextShelfId++;
+  const QString resolvedTitle = title.trimmed().isEmpty()
+                                  ? QStringLiteral("Shelf %1").arg(newId + 1)
+                                  : title.trimmed();
+
+  auto slot = std::make_unique<ShelfSlot>();
+  slot->id = newId;
+  slot->isSecondary = true;
+  slot->title = resolvedTitle;
+  slot->model = new ShelfModel(secondaryTempDir(newId));
+  slot->actions = new ActionEngine(slot->model, m_settings);
+  slot->ownsModelAndActions = true;
+  slot->moveCommitFallbackTimer.setSingleShot(true);
+  slot->moveCommitFallbackTimer.setInterval(32);
+
+  ShelfSlot *slotRaw = slot.get();
+  connect(&slotRaw->moveCommitFallbackTimer, &QTimer::timeout, this, [this, newId]() {
+    if (ShelfSlot *s = findShelf(newId)) {
+      s->moveCommitPending = false;
+    }
+  });
+  connect(slotRaw->model, &ShelfModel::countChanged, this, &ShelfController::totalItemCountChanged);
+  connect(slotRaw->model, &ShelfModel::dragFinished, this, [this, newId](bool accepted) {
+    if (ShelfSlot *s = findShelf(newId)) {
+      if (accepted && m_settings && m_settings->autoHideAfterDragOut() && !s->pinned) {
+        if (s->window) {
+          s->window->hide();
+        }
+      }
+    }
+  });
+
+  if (m_thumbnailProvider) {
+    m_thumbnailProvider->addModel(slotRaw->model);
+  }
+
+  QQuickWindow *window = nullptr;
+  if (m_qmlEngine) {
+    QQmlComponent component(m_qmlEngine, QStringLiteral("KDropShelf"), QStringLiteral("ShelfWindow"));
+    QVariantMap props;
+    props.insert(QStringLiteral("shelfId"), newId);
+    props.insert(QStringLiteral("isSecondary"), true);
+    props.insert(QStringLiteral("shelfTitle"), resolvedTitle);
+    props.insert(QStringLiteral("model"), QVariant::fromValue(slotRaw->model));
+    props.insert(QStringLiteral("actions"), QVariant::fromValue(slotRaw->actions));
+    QObject *obj = component.createWithInitialProperties(props);
+    window = qobject_cast<QQuickWindow *>(obj);
+    if (!window) {
+      delete obj;
+      if (m_thumbnailProvider) {
+        m_thumbnailProvider->removeModel(slotRaw->model);
+      }
+      delete slotRaw->actions;
+      delete slotRaw->model;
+      return -1;
+    }
+    slot->ownsWindow = true;
+  } else {
+    window = new QQuickWindow();
+    window->resize(348, 276);
+    slot->ownsWindow = true;
+  }
+
+  // Determine spawn position: offset from visible source shelf, or near cursor
+  QScreen *screen = QGuiApplication::primaryScreen();
+  QMargins targetMargins(48, 48, 0, 0);
+  const QSize size(
+    window->width() > 0 ? window->width() : 348,
+    window->height() > 0 ? window->height() : 276
+  );
+
+  const ShelfSlot *source = findShelf(sourceShelfId);
+  if (source && source->window && source->window->isVisible()) {
+    screen = source->currentScreen ? source->currentScreen.data() : screen;
+    const QRect avail = screen ? screen->availableGeometry() : QRect(0, 0, 1920, 1080);
+    const int maxLeft = std::max(8, avail.width() - size.width() - 8);
+    const int maxTop = std::max(8, avail.height() - size.height() - 8);
+    int left = source->currentMargins.left() + 36;
+    if (left > maxLeft) {
+      left = std::max(8, source->currentMargins.left() - 36);
+    }
+    int top = source->currentMargins.top() + 36;
+    if (top > maxTop) {
+      top = std::max(8, source->currentMargins.top() - 36);
+    }
+    targetMargins = QMargins(std::clamp(left, 8, maxLeft), std::clamp(top, 8, maxTop), 0, 0);
+  } else if (m_settings && m_settings->spawnNearCursor() && m_hasCursorPos) {
+    QScreen *cursorScreen = QGuiApplication::screenAt(m_lastCursorPos);
+    if (cursorScreen) {
+      screen = cursorScreen;
+    }
+    const QRect avail = screen ? screen->availableGeometry() : QRect(0, 0, 1920, 1080);
+    targetMargins = clampToScreen(m_lastCursorPos, size, avail);
+  } else {
+    const QRect avail = screen ? screen->availableGeometry() : QRect(0, 0, 1920, 1080);
+    const QPoint defaultPos(avail.center().x(), avail.center().y());
+    targetMargins = clampToScreen(defaultPos, size, avail);
+  }
+
+  slot->hasCustomPosition = true;
+  m_shelves.push_back(std::move(slot));
+  wireShelfWindow(slotRaw, window);
+  showSlotAt(slotRaw, targetMargins, screen, true);
+
+  Q_EMIT shelfCountChanged();
+  Q_EMIT totalItemCountChanged();
+  return newId;
+}
+
+void ShelfController::closeShelf(int shelfId) {
+  if (shelfId == 0) {
+    hideShelf();
     return;
   }
 
-  auto *layer = LayerShellQt::Window::get(m_shelfWindow);
+  for (size_t i = 0; i < m_shelves.size(); ++i) {
+    if (m_shelves[i] && m_shelves[i]->id == shelfId) {
+      std::unique_ptr<ShelfSlot> removed = std::move(m_shelves[i]);
+      m_shelves.erase(m_shelves.begin() + static_cast<std::ptrdiff_t>(i));
+
+      if (m_thumbnailProvider && removed->model) {
+        m_thumbnailProvider->removeModel(removed->model);
+      }
+      if (removed->window) {
+        removed->window->hide();
+        if (removed->ownsWindow) {
+          removed->window->deleteLater();
+        }
+      }
+      if (removed->ownsModelAndActions) {
+        if (removed->actions) {
+          removed->actions->deleteLater();
+        }
+        if (removed->model) {
+          removed->model->clear();
+          removed->model->deleteLater();
+        }
+      }
+
+      Q_EMIT shelfCountChanged();
+      Q_EMIT totalItemCountChanged();
+      Q_EMIT shelfVisibleChanged();
+      return;
+    }
+  }
+}
+
+void ShelfController::setShelfTitle(int shelfId, const QString &title) {
+  ShelfSlot *slot = findShelf(shelfId);
+  if (!slot) {
+    return;
+  }
+  const QString cleaned = title.trimmed();
+  if (cleaned.isEmpty()) {
+    return;
+  }
+  slot->title = cleaned;
+  if (slot->window) {
+    slot->window->setProperty("shelfTitle", cleaned);
+  }
+}
+
+void ShelfController::setShelfPinned(int shelfId, bool pinned) {
+  ShelfSlot *slot = findShelf(shelfId);
+  if (!slot) {
+    return;
+  }
+  slot->pinned = pinned;
+}
+
+void ShelfController::configureShelfSurface(ShelfSlot *slot) {
+  if (!slot || !slot->window || !isWayland()) {
+    return;
+  }
+
+  auto *layer = LayerShellQt::Window::get(slot->window);
   layer->setLayer(LayerShellQt::Window::LayerOverlay);
   LayerShellQt::Window::Anchors shelfAnchors;
   shelfAnchors.setFlag(LayerShellQt::Window::AnchorTop);
@@ -133,7 +440,9 @@ void ShelfController::configureShelfSurface() {
   layer->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityOnDemand);
   layer->setExclusiveZone(-1);
   layer->setCloseOnDismissed(false);
-  layer->setScope(QStringLiteral("kdropshelf-shelf"));
+  layer->setScope(slot->id == 0
+                    ? QStringLiteral("kdropshelf-shelf")
+                    : QStringLiteral("kdropshelf-shelf-%1").arg(slot->id));
   setLayerActiveScreen(layer, true);
 }
 
@@ -222,28 +531,50 @@ QMargins ShelfController::clampToScreen(const QPoint &cursorGlobalPos,
   return QMargins(clampedLeft, clampedTop, 0, 0);
 }
 
-void ShelfController::applyShelfMargins(const QMargins &margins, QScreen *screen) {
-  const bool screenChanged = (screen != m_currentScreen);
-  m_currentMargins = margins;
-  m_currentScreen = screen;
+void ShelfController::applyShelfMargins(ShelfSlot *slot, const QMargins &margins, QScreen *screen) {
+  if (!slot) {
+    return;
+  }
 
-  if (!m_shelfWindow) {
+  const bool screenChanged = (screen != slot->currentScreen);
+  slot->currentMargins = margins;
+  slot->currentScreen = screen;
+
+  if (!slot->window) {
     return;
   }
 
   if (isWayland()) {
-    auto *layer = LayerShellQt::Window::get(m_shelfWindow);
-    if (screenChanged || !m_shelfWindow->isVisible()) {
-      setLayerScreen(layer, m_shelfWindow, screen);
+    auto *layer = LayerShellQt::Window::get(slot->window);
+    if (screenChanged || !slot->window->isVisible()) {
+      setLayerScreen(layer, slot->window, screen);
     }
     layer->setMargins(margins);
-    if (m_shelfWindow->isVisible()) {
-      m_shelfWindow->update();
+    if (slot->window->isVisible()) {
+      slot->window->update();
     }
   } else {
     const QRect geom = screen ? screen->availableGeometry() : QRect(0, 0, 1920, 1080);
-    m_shelfWindow->setPosition(geom.x() + margins.left(), geom.y() + margins.top());
+    slot->window->setPosition(geom.x() + margins.left(), geom.y() + margins.top());
   }
+}
+
+void ShelfController::showSlotAt(ShelfSlot *slot, const QMargins &margins, QScreen *screen, bool activate) {
+  if (!slot || !slot->window) {
+    return;
+  }
+
+  if (isWayland()) {
+    auto *layer = LayerShellQt::Window::get(slot->window);
+    setLayerActivateOnShow(layer, activate);
+  }
+
+  applyShelfMargins(slot, margins, screen);
+  slot->window->show();
+  if (activate) {
+    slot->window->requestActivate();
+  }
+  updateBlurMaskFor(slot);
 }
 
 void ShelfController::updateCursorPos(int globalX, int globalY) {
@@ -252,7 +583,8 @@ void ShelfController::updateCursorPos(int globalX, int globalY) {
 }
 
 void ShelfController::summonAt(int globalX, int globalY, bool activate) {
-  if (!m_shelfWindow) {
+  ShelfSlot *primary = ensurePrimarySlot();
+  if (!primary || !primary->window) {
     return;
   }
 
@@ -264,22 +596,11 @@ void ShelfController::summonAt(int globalX, int globalY, bool activate) {
 
   const QRect avail = screen ? screen->availableGeometry() : QRect(0, 0, 1920, 1080);
   const QSize size(
-    m_shelfWindow->width() > 0 ? m_shelfWindow->width() : 340,
-    m_shelfWindow->height() > 0 ? m_shelfWindow->height() : 280
+    primary->window->width() > 0 ? primary->window->width() : 340,
+    primary->window->height() > 0 ? primary->window->height() : 280
   );
   const QMargins margins = clampToScreen(pos, size, avail);
-
-  if (isWayland()) {
-    auto *layer = LayerShellQt::Window::get(m_shelfWindow);
-    setLayerActivateOnShow(layer, activate);
-  }
-
-  applyShelfMargins(margins, screen);
-  m_shelfWindow->show();
-  if (activate) {
-    m_shelfWindow->requestActivate();
-  }
-  updateBlurMask();
+  showSlotAt(primary, margins, screen, activate);
 }
 
 void ShelfController::summonAtEdge(int localX, int localY) {
@@ -302,12 +623,13 @@ void ShelfController::summonAtEdge(int localX, int localY) {
 }
 
 void ShelfController::showShelf() {
-  if (!m_shelfWindow) {
+  ShelfSlot *primary = ensurePrimarySlot();
+  if (!primary || !primary->window) {
     return;
   }
 
-  QScreen *screen = m_currentScreen ? m_currentScreen.data() : QGuiApplication::primaryScreen();
-  if (!m_shelfWindow->isVisible()) {
+  QScreen *screen = primary->currentScreen ? primary->currentScreen.data() : QGuiApplication::primaryScreen();
+  if (!primary->window->isVisible()) {
     if (m_settings && m_settings->spawnNearCursor()) {
       if (m_hasCursorPos) {
         summonAt(m_lastCursorPos.x(), m_lastCursorPos.y(), true);
@@ -322,88 +644,124 @@ void ShelfController::showShelf() {
 
     const QRect avail = screen ? screen->availableGeometry() : QRect(0, 0, 1920, 1080);
     const QSize size(
-      m_shelfWindow->width() > 0 ? m_shelfWindow->width() : 340,
-      m_shelfWindow->height() > 0 ? m_shelfWindow->height() : 280
+      primary->window->width() > 0 ? primary->window->width() : 340,
+      primary->window->height() > 0 ? primary->window->height() : 280
     );
 
-    if (m_hasCustomPosition) {
+    if (primary->hasCustomPosition) {
       const int maxLeft = std::max(8, avail.width() - size.width() - 8);
       const int maxTop = std::max(8, avail.height() - size.height() - 8);
       const QMargins clamped(
-        std::clamp(m_currentMargins.left(), 8, maxLeft),
-        std::clamp(m_currentMargins.top(), 8, maxTop),
+        std::clamp(primary->currentMargins.left(), 8, maxLeft),
+        std::clamp(primary->currentMargins.top(), 8, maxTop),
         0,
         0
       );
-      if (isWayland()) {
-        auto *layer = LayerShellQt::Window::get(m_shelfWindow);
-        setLayerActivateOnShow(layer, true);
-      }
-      applyShelfMargins(clamped, screen);
-      m_shelfWindow->show();
-      m_shelfWindow->requestActivate();
-      updateBlurMask();
+      showSlotAt(primary, clamped, screen, true);
     } else {
       const QPoint defaultPos(avail.right() - size.width() / 2 - 24, avail.center().y());
       summonAt(defaultPos.x(), defaultPos.y(), true);
     }
   } else {
-    m_shelfWindow->requestActivate();
+    primary->window->requestActivate();
   }
 }
 
 void ShelfController::hideShelf() {
-  if (m_shelfWindow && m_shelfWindow->isVisible()) {
-    m_shelfWindow->hide();
+  ShelfSlot *primary = ensurePrimarySlot();
+  if (primary && primary->window && primary->window->isVisible()) {
+    primary->window->hide();
   }
 }
 
 void ShelfController::toggleShelf() {
   if (shelfVisible()) {
-    hideShelf();
-  } else {
+    for (auto &slot : m_shelves) {
+      if (slot && slot->window) {
+        slot->wasVisibleBeforeToggle = slot->window->isVisible();
+        if (slot->window->isVisible()) {
+          slot->window->hide();
+        }
+      }
+    }
+    return;
+  }
+
+  bool restoredAny = false;
+  for (auto &slot : m_shelves) {
+    if (!slot || !slot->window || !slot->wasVisibleBeforeToggle) {
+      continue;
+    }
+    slot->wasVisibleBeforeToggle = false;
+    if (slot->id == 0) {
+      showShelf();
+    } else {
+      QScreen *screen = slot->currentScreen ? slot->currentScreen.data() : QGuiApplication::primaryScreen();
+      showSlotAt(slot.get(), slot->currentMargins, screen, false);
+    }
+    restoredAny = true;
+  }
+
+  if (!restoredAny) {
     showShelf();
   }
 }
 
 void ShelfController::beginWindowDrag() {
-  m_moveCommitPending = false;
-  m_moveCommitFallbackTimer.stop();
+  beginWindowDragFor(0);
 }
 
 void ShelfController::moveBy(int dx, int dy) {
-  if (!m_shelfWindow || (dx == 0 && dy == 0)) {
+  moveByFor(0, dx, dy);
+}
+
+void ShelfController::endWindowDrag() {
+  endWindowDragFor(0);
+}
+
+void ShelfController::beginWindowDragFor(int shelfId) {
+  if (ShelfSlot *slot = findShelf(shelfId)) {
+    slot->moveCommitPending = false;
+    slot->moveCommitFallbackTimer.stop();
+  }
+}
+
+void ShelfController::moveByFor(int shelfId, int dx, int dy) {
+  ShelfSlot *slot = findShelf(shelfId);
+  if (!slot || !slot->window || (dx == 0 && dy == 0)) {
     return;
   }
 
-  if (isWayland() && m_shelfWindow->isVisible()) {
-    if (m_moveCommitPending) {
+  if (isWayland() && slot->window->isVisible()) {
+    if (slot->moveCommitPending) {
       return;
     }
-    m_moveCommitPending = true;
-    m_moveCommitFallbackTimer.start();
+    slot->moveCommitPending = true;
+    slot->moveCommitFallbackTimer.start();
   }
 
-  QScreen *screen = m_currentScreen
-                      ? m_currentScreen.data()
-                      : (m_shelfWindow->screen() ? m_shelfWindow->screen() : QGuiApplication::primaryScreen());
+  QScreen *screen = slot->currentScreen
+                      ? slot->currentScreen.data()
+                      : (slot->window->screen() ? slot->window->screen() : QGuiApplication::primaryScreen());
   const QRect avail = screen ? screen->availableGeometry() : QRect(0, 0, 1920, 1080);
-  const int safeW = std::max(1, m_shelfWindow->width());
-  const int safeH = std::max(1, m_shelfWindow->height());
+  const int safeW = std::max(1, slot->window->width());
+  const int safeH = std::max(1, slot->window->height());
 
   const int maxLeft = std::max(8, avail.width() - safeW - 8);
   const int maxTop = std::max(8, avail.height() - safeH - 8);
 
-  const int newLeft = std::clamp(m_currentMargins.left() + dx, 8, maxLeft);
-  const int newTop = std::clamp(m_currentMargins.top() + dy, 8, maxTop);
+  const int newLeft = std::clamp(slot->currentMargins.left() + dx, 8, maxLeft);
+  const int newTop = std::clamp(slot->currentMargins.top() + dy, 8, maxTop);
 
-  m_hasCustomPosition = true;
-  applyShelfMargins(QMargins(newLeft, newTop, 0, 0), screen);
+  slot->hasCustomPosition = true;
+  applyShelfMargins(slot, QMargins(newLeft, newTop, 0, 0), screen);
 }
 
-void ShelfController::endWindowDrag() {
-  m_moveCommitPending = false;
-  m_moveCommitFallbackTimer.stop();
+void ShelfController::endWindowDragFor(int shelfId) {
+  if (ShelfSlot *slot = findShelf(shelfId)) {
+    slot->moveCommitPending = false;
+    slot->moveCommitFallbackTimer.stop();
+  }
 }
 
 void ShelfController::openSettings() {
@@ -415,19 +773,25 @@ void ShelfController::openSettings() {
   m_settingsWindow->requestActivate();
 }
 
-void ShelfController::updateBlurMask() {
-  if (!m_shelfWindow || !m_settings) {
+void ShelfController::updateBlurMaskFor(ShelfSlot *slot) {
+  if (!slot || !slot->window || !m_settings) {
     return;
   }
 
-  const bool blurOn = m_settings->enableBlur() && m_shelfWindow->isVisible();
+  const bool blurOn = m_settings->enableBlur() && slot->window->isVisible();
   if (!blurOn) {
-    KWindowEffects::enableBlurBehind(m_shelfWindow, false);
+    KWindowEffects::enableBlurBehind(slot->window, false);
     return;
   }
 
   QPainterPath path;
-  path.addRoundedRect(QRectF(0, 0, m_shelfWindow->width(), m_shelfWindow->height()), 14.0, 14.0);
+  path.addRoundedRect(QRectF(0, 0, slot->window->width(), slot->window->height()), 14.0, 14.0);
   const QRegion mask(path.toFillPolygon().toPolygon());
-  KWindowEffects::enableBlurBehind(m_shelfWindow, true, mask);
+  KWindowEffects::enableBlurBehind(slot->window, true, mask);
+}
+
+void ShelfController::updateBlurMask() {
+  for (auto &slot : m_shelves) {
+    updateBlurMaskFor(slot.get());
+  }
 }

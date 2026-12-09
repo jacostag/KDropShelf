@@ -7,12 +7,20 @@ Window {
   id: shelfWindow
 
   width: 348
-  height: expandedList ? Math.min(460, Math.max(220, 118 + shelfModel.count * 53)) : 276
+  height: expandedList ? Math.min(460, Math.max(220, 118 + shelfWindow.model.count * 53)) : 276
   visible: false
   color: "transparent"
   flags: Qt.FramelessWindowHint | Qt.Tool | Qt.WindowStaysOnTopHint
-  title: qsTr("KDropShelf")
+  title: shelfWindow.shelfTitle
 
+  property int shelfId: 0
+  property bool isSecondary: false
+  property string shelfTitle: qsTr("KDropShelf")
+  property var model: shelfModel
+  property var actions: actionEngine
+  property bool localPinned: false
+  readonly property bool effectivePinned: isSecondary ? localPinned : appSettings.pinned
+  property bool editingTitle: false
   property bool expandedList: false
   property string toastText: ""
   property bool toastIsError: false
@@ -35,7 +43,7 @@ Window {
   }
 
   Connections {
-    target: actionEngine
+    target: shelfWindow.actions
     function onToastMessage(message, isError) {
       shelfWindow.toastText = message
       shelfWindow.toastIsError = isError
@@ -54,19 +62,19 @@ Window {
     title: qsTr("Send via KDE Connect")
 
     Instantiator {
-      model: actionEngine.kdeConnectDevices
+      model: shelfWindow.actions.kdeConnectDevices
       delegate: QQC2.MenuItem {
         required property var modelData
         text: modelData.name
         icon.name: "smartphone"
-        onTriggered: actionEngine.shareViaKdeConnect(modelData.id)
+        onTriggered: shelfWindow.actions.shareViaKdeConnect(modelData.id)
       }
       onObjectAdded: function(index, object) { kdeConnectMenu.insertItem(index, object) }
       onObjectRemoved: function(index, object) { kdeConnectMenu.removeItem(object) }
     }
 
     QQC2.MenuItem {
-      visible: actionEngine.kdeConnectDevices.length === 0
+      visible: shelfWindow.actions.kdeConnectDevices.length === 0
       enabled: false
       text: qsTr("No reachable devices")
     }
@@ -76,7 +84,7 @@ Window {
     QQC2.MenuItem {
       text: qsTr("Refresh devices")
       icon.name: "view-refresh"
-      onTriggered: actionEngine.refreshKdeConnectDevices()
+      onTriggered: shelfWindow.actions.refreshKdeConnectDevices()
     }
   }
 
@@ -87,7 +95,7 @@ Window {
     color: shelfWindow.subtleBgColor
     border.width: dropArea.containsDrag ? 2 : 1
     border.color: dropArea.containsDrag ? Kirigami.Theme.highlightColor : shelfWindow.borderColor
-    opacity: shelfModel.isDraggingOut ? 0.35 : 1.0
+    opacity: shelfWindow.model.isDraggingOut ? 0.35 : 1.0
 
     Behavior on opacity {
       NumberAnimation { duration: 120 }
@@ -99,10 +107,10 @@ Window {
       onDropped: function(drop) {
         let added = 0
         if (drop.hasUrls) {
-          added += shelfModel.addUrls(drop.urls)
+          added += shelfWindow.model.addUrls(drop.urls)
         }
         if (added === 0 && drop.hasText) {
-          if (shelfModel.addText(drop.text)) {
+          if (shelfWindow.model.addText(drop.text)) {
             added += 1
           }
         }
@@ -131,24 +139,30 @@ Window {
 
           onPressed: function(mouse) {
             lastPos = Qt.point(mouse.x, mouse.y)
-            shelfController.beginWindowDrag()
+            shelfController.beginWindowDragFor(shelfWindow.shelfId)
           }
           onPositionChanged: function(mouse) {
             if (pressed) {
               const dx = Math.round(mouse.x - lastPos.x)
               const dy = Math.round(mouse.y - lastPos.y)
               if (dx !== 0 || dy !== 0) {
-                shelfController.moveBy(dx, dy)
+                shelfController.moveByFor(shelfWindow.shelfId, dx, dy)
               }
             }
           }
-          onReleased: shelfController.endWindowDrag()
-          onCanceled: shelfController.endWindowDrag()
+          onReleased: shelfController.endWindowDragFor(shelfWindow.shelfId)
+          onCanceled: shelfController.endWindowDragFor(shelfWindow.shelfId)
+          onDoubleClicked: {
+            shelfWindow.editingTitle = true
+            titleEditField.text = shelfWindow.shelfTitle
+            titleEditField.forceActiveFocus()
+            titleEditField.selectAll()
+          }
         }
 
         RowLayout {
           anchors.fill: parent
-          spacing: 6
+          spacing: 4
 
           Kirigami.Icon {
             source: "folder-drag-accept"
@@ -157,9 +171,10 @@ Window {
           }
 
           QQC2.Label {
-            text: shelfModel.count === 0
-              ? qsTr("KDropShelf")
-              : qsTr("%1 items • %2").arg(shelfModel.count).arg(shelfModel.formattedTotalSize)
+            visible: !shelfWindow.editingTitle
+            text: shelfWindow.model.count === 0
+              ? shelfWindow.shelfTitle
+              : qsTr("%1 • %2 (%3)").arg(shelfWindow.shelfTitle).arg(shelfWindow.model.count).arg(shelfWindow.model.formattedTotalSize)
             font.weight: Font.DemiBold
             font.pixelSize: 12
             color: Kirigami.Theme.textColor
@@ -167,26 +182,73 @@ Window {
             Layout.fillWidth: true
           }
 
+          QQC2.TextField {
+            id: titleEditField
+            visible: shelfWindow.editingTitle
+            Layout.fillWidth: true
+            Layout.preferredHeight: 24
+            font.pixelSize: 11
+            topPadding: 2
+            bottomPadding: 2
+            onAccepted: {
+              const trimmed = text.trim()
+              if (trimmed.length > 0) {
+                shelfWindow.shelfTitle = trimmed
+                shelfController.setShelfTitle(shelfWindow.shelfId, trimmed)
+              }
+              shelfWindow.editingTitle = false
+            }
+            onActiveFocusChanged: {
+              if (!activeFocus && shelfWindow.editingTitle) {
+                const trimmed = text.trim()
+                if (trimmed.length > 0) {
+                  shelfWindow.shelfTitle = trimmed
+                  shelfController.setShelfTitle(shelfWindow.shelfId, trimmed)
+                }
+                shelfWindow.editingTitle = false
+              }
+            }
+            Keys.onEscapePressed: shelfWindow.editingTitle = false
+          }
+
           QQC2.ToolButton {
-            icon.name: appSettings.pinned ? "pin" : "window-pin"
-            checkable: true
-            checked: appSettings.pinned
+            icon.name: "list-add"
             display: QQC2.AbstractButton.IconOnly
             flat: true
-            implicitWidth: 26
-            implicitHeight: 26
+            implicitWidth: 24
+            implicitHeight: 24
             QQC2.ToolTip.visible: hovered
-            QQC2.ToolTip.text: appSettings.pinned ? qsTr("Unpin shelf") : qsTr("Pin shelf open")
-            onToggled: appSettings.pinned = checked
+            QQC2.ToolTip.text: qsTr("New floating shelf")
+            onClicked: shelfController.createShelf("", shelfWindow.shelfId)
+          }
+
+          QQC2.ToolButton {
+            icon.name: shelfWindow.effectivePinned ? "pin" : "window-pin"
+            checkable: true
+            checked: shelfWindow.effectivePinned
+            display: QQC2.AbstractButton.IconOnly
+            flat: true
+            implicitWidth: 24
+            implicitHeight: 24
+            QQC2.ToolTip.visible: hovered
+            QQC2.ToolTip.text: shelfWindow.effectivePinned ? qsTr("Unpin shelf") : qsTr("Pin shelf open")
+            onToggled: {
+              if (shelfWindow.isSecondary) {
+                shelfWindow.localPinned = checked
+                shelfController.setShelfPinned(shelfWindow.shelfId, checked)
+              } else {
+                appSettings.pinned = checked
+              }
+            }
           }
 
           QQC2.ToolButton {
             icon.name: shelfWindow.expandedList ? "view-grid" : "view-list-details"
             display: QQC2.AbstractButton.IconOnly
             flat: true
-            implicitWidth: 26
-            implicitHeight: 26
-            enabled: shelfModel.count > 0
+            implicitWidth: 24
+            implicitHeight: 24
+            enabled: shelfWindow.model.count > 0
             QQC2.ToolTip.visible: hovered
             QQC2.ToolTip.text: shelfWindow.expandedList ? qsTr("Stacked deck view") : qsTr("Expand item list")
             onClicked: shelfWindow.expandedList = !shelfWindow.expandedList
@@ -196,8 +258,8 @@ Window {
             icon.name: "configure"
             display: QQC2.AbstractButton.IconOnly
             flat: true
-            implicitWidth: 26
-            implicitHeight: 26
+            implicitWidth: 24
+            implicitHeight: 24
             QQC2.ToolTip.visible: hovered
             QQC2.ToolTip.text: qsTr("Settings")
             onClicked: shelfController.openSettings()
@@ -207,11 +269,11 @@ Window {
             icon.name: "window-close"
             display: QQC2.AbstractButton.IconOnly
             flat: true
-            implicitWidth: 26
-            implicitHeight: 26
+            implicitWidth: 24
+            implicitHeight: 24
             QQC2.ToolTip.visible: hovered
-            QQC2.ToolTip.text: qsTr("Hide shelf")
-            onClicked: shelfController.hideShelf()
+            QQC2.ToolTip.text: shelfWindow.isSecondary ? qsTr("Close temporary shelf") : qsTr("Hide shelf")
+            onClicked: shelfController.closeShelf(shelfWindow.shelfId)
           }
         }
       }
@@ -224,7 +286,7 @@ Window {
         // Empty State
         Rectangle {
           anchors.fill: parent
-          visible: shelfModel.count === 0
+          visible: shelfWindow.model.count === 0
           radius: 10
           color: dropArea.containsDrag
             ? Qt.rgba(Kirigami.Theme.highlightColor.r, Kirigami.Theme.highlightColor.g, Kirigami.Theme.highlightColor.b, 0.16)
@@ -240,19 +302,19 @@ Window {
 
             onPressed: function(mouse) {
               lastPos = Qt.point(mouse.x, mouse.y)
-              shelfController.beginWindowDrag()
+              shelfController.beginWindowDragFor(shelfWindow.shelfId)
             }
             onPositionChanged: function(mouse) {
               if (pressed) {
                 const dx = Math.round(mouse.x - lastPos.x)
                 const dy = Math.round(mouse.y - lastPos.y)
                 if (dx !== 0 || dy !== 0) {
-                  shelfController.moveBy(dx, dy)
+                  shelfController.moveByFor(shelfWindow.shelfId, dx, dy)
                 }
               }
             }
-            onReleased: shelfController.endWindowDrag()
-            onCanceled: shelfController.endWindowDrag()
+            onReleased: shelfController.endWindowDragFor(shelfWindow.shelfId)
+            onCanceled: shelfController.endWindowDragFor(shelfWindow.shelfId)
           }
 
           ColumnLayout {
@@ -288,7 +350,7 @@ Window {
         Rectangle {
           id: deckCard
           anchors.fill: parent
-          visible: shelfModel.count > 0 && !shelfWindow.expandedList
+          visible: shelfWindow.model.count > 0 && !shelfWindow.expandedList
           radius: 10
           color: deckMouse.containsMouse
             ? Qt.rgba(Kirigami.Theme.highlightColor.r, Kirigami.Theme.highlightColor.g, Kirigami.Theme.highlightColor.b, 0.12)
@@ -318,7 +380,7 @@ Window {
                 const dy = mouse.y - pressY
                 if ((dx * dx + dy * dy) > 64) {
                   dragStarted = true
-                  shelfModel.startDragAll()
+                  shelfWindow.model.startDragAll()
                 }
               }
             }
@@ -338,7 +400,7 @@ Window {
               Layout.preferredHeight: 68
 
               Repeater {
-                model: Math.min(3, shelfModel.count)
+                model: Math.min(3, shelfWindow.model.count)
                 delegate: Rectangle {
                   required property int index
                   width: 58
@@ -370,7 +432,7 @@ Window {
 
                 QQC2.Label {
                   anchors.centerIn: parent
-                  text: shelfModel.count
+                  text: shelfWindow.model.count
                   font.pixelSize: 11
                   font.bold: true
                   color: Kirigami.Theme.highlightedTextColor
@@ -380,9 +442,9 @@ Window {
 
             QQC2.Label {
               Layout.alignment: Qt.AlignHCenter
-              text: shelfModel.count === 1
+              text: shelfWindow.model.count === 1
                 ? qsTr("Drag out 1 staged item")
-                : qsTr("Drag out all %1 items").arg(shelfModel.count)
+                : qsTr("Drag out all %1 items").arg(shelfWindow.model.count)
               font.weight: Font.DemiBold
               font.pixelSize: 13
               color: Kirigami.Theme.textColor
@@ -400,18 +462,18 @@ Window {
         // Expandable Item List View
         QQC2.ScrollView {
           anchors.fill: parent
-          visible: shelfModel.count > 0 && shelfWindow.expandedList
+          visible: shelfWindow.model.count > 0 && shelfWindow.expandedList
           clip: true
 
           ListView {
             id: itemListView
-            model: shelfModel
+            model: shelfWindow.model
             spacing: 5
             delegate: ItemDelegate {
               width: itemListView.width
-              onDragRequested: function(rowIndex) { shelfModel.startDragSingle(rowIndex) }
-              onOpenRequested: function(rowIndex) { actionEngine.openItem(rowIndex) }
-              onRemoveRequested: function(rowIndex) { shelfModel.removeAt(rowIndex) }
+              onDragRequested: function(rowIndex) { shelfWindow.model.startDragSingle(rowIndex) }
+              onOpenRequested: function(rowIndex) { shelfWindow.actions.openItem(rowIndex) }
+              onRemoveRequested: function(rowIndex) { shelfWindow.model.removeAt(rowIndex) }
             }
           }
         }
@@ -457,15 +519,15 @@ Window {
           QQC2.ToolButton {
             icon.name: "archive-insert"
             display: QQC2.AbstractButton.IconOnly
-            enabled: shelfModel.count > 0 && !actionEngine.busy
+            enabled: shelfWindow.model.count > 0 && !shelfWindow.actions.busy
             QQC2.ToolTip.visible: hovered
             QQC2.ToolTip.text: qsTr("Compress as %1").arg(appSettings.defaultArchiveFormat)
-            onClicked: actionEngine.createArchive()
+            onClicked: shelfWindow.actions.createArchive()
           }
 
           QQC2.BusyIndicator {
-            visible: actionEngine.busy
-            running: actionEngine.busy
+            visible: shelfWindow.actions.busy
+            running: shelfWindow.actions.busy
             Layout.preferredWidth: 18
             Layout.preferredHeight: 18
           }
@@ -473,10 +535,10 @@ Window {
           QQC2.ToolButton {
             icon.name: "edit-copy"
             display: QQC2.AbstractButton.IconOnly
-            enabled: shelfModel.count > 0
+            enabled: shelfWindow.model.count > 0
             QQC2.ToolTip.visible: hovered
             QQC2.ToolTip.text: qsTr("Copy paths (%1)").arg(appSettings.pathCopyFormat)
-            onClicked: actionEngine.copyPaths()
+            onClicked: shelfWindow.actions.copyPaths()
           }
 
           QQC2.ToolButton {
@@ -484,20 +546,20 @@ Window {
             display: QQC2.AbstractButton.IconOnly
             QQC2.ToolTip.visible: hovered
             QQC2.ToolTip.text: qsTr("Paste from clipboard")
-            onClicked: actionEngine.pasteClipboard()
+            onClicked: shelfWindow.actions.pasteClipboard()
           }
 
           QQC2.ToolButton {
             id: kdeConnectBtn
             icon.name: "kdeconnect"
             display: QQC2.AbstractButton.IconOnly
-            enabled: shelfModel.count > 0
+            enabled: shelfWindow.model.count > 0
             QQC2.ToolTip.visible: hovered
             QQC2.ToolTip.text: qsTr("Share via KDE Connect")
             onClicked: {
-              actionEngine.refreshKdeConnectDevices()
-              if (appSettings.kdeConnectMode === "auto-first" && actionEngine.kdeConnectDevices.length > 0) {
-                actionEngine.shareViaKdeConnect("")
+              shelfWindow.actions.refreshKdeConnectDevices()
+              if (appSettings.kdeConnectMode === "auto-first" && shelfWindow.actions.kdeConnectDevices.length > 0) {
+                shelfWindow.actions.shareViaKdeConnect("")
               } else {
                 kdeConnectMenu.popup(kdeConnectBtn, 0, -kdeConnectMenu.implicitHeight)
               }
@@ -509,10 +571,10 @@ Window {
           QQC2.ToolButton {
             icon.name: "edit-clear-all"
             display: QQC2.AbstractButton.IconOnly
-            enabled: shelfModel.count > 0
+            enabled: shelfWindow.model.count > 0
             QQC2.ToolTip.visible: hovered
             QQC2.ToolTip.text: qsTr("Clear shelf")
-            onClicked: shelfModel.clear()
+            onClicked: shelfWindow.model.clear()
           }
         }
       }

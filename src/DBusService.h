@@ -27,6 +27,7 @@ public Q_SLOTS:
   void Hide();
   void AddUris(const QStringList &uris);
   void Clear();
+  void NewShelf(const QString &title);
   void OpenSettings();
 
 private:
