@@ -178,6 +178,13 @@ Kirigami.ApplicationWindow {
       }
 
       QQC2.CheckBox {
+        Kirigami.FormData.label: qsTr("Session persistence:")
+        text: qsTr("Restore shelves and staged items across restarts")
+        checked: appSettings.persistSession
+        onToggled: appSettings.persistSession = checked
+      }
+
+      QQC2.CheckBox {
         Kirigami.FormData.label: qsTr("KWin blur-behind:")
         text: qsTr("Enable frosted translucent background")
         checked: appSettings.enableBlur

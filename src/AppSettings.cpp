@@ -43,6 +43,7 @@ void AppSettings::load() {
   }
   m_autoClearAfterDragOut = shelf.readEntry(QStringLiteral("AutoClearAfterDragOut"), false);
   m_autoHideAfterDragOut = shelf.readEntry(QStringLiteral("AutoHideAfterDragOut"), true);
+  m_persistSession = shelf.readEntry(QStringLiteral("PersistSession"), false);
   m_enableBlur = shelf.readEntry(QStringLiteral("EnableBlur"), true);
   m_pinned = shelf.readEntry(QStringLiteral("Pinned"), false);
 
@@ -76,6 +77,7 @@ void AppSettings::save() {
   shelf.writeEntry(QStringLiteral("DefaultDragAction"), m_defaultDragAction);
   shelf.writeEntry(QStringLiteral("AutoClearAfterDragOut"), m_autoClearAfterDragOut);
   shelf.writeEntry(QStringLiteral("AutoHideAfterDragOut"), m_autoHideAfterDragOut);
+  shelf.writeEntry(QStringLiteral("PersistSession"), m_persistSession);
   shelf.writeEntry(QStringLiteral("EnableBlur"), m_enableBlur);
   shelf.writeEntry(QStringLiteral("Pinned"), m_pinned);
 
@@ -253,6 +255,15 @@ void AppSettings::setAutoHideAfterDragOut(bool value) {
   Q_EMIT autoHideAfterDragOutChanged();
 }
 
+void AppSettings::setPersistSession(bool value) {
+  if (m_persistSession == value) {
+    return;
+  }
+  m_persistSession = value;
+  save();
+  Q_EMIT persistSessionChanged();
+}
+
 void AppSettings::setEnableBlur(bool value) {
   if (m_enableBlur == value) {
     return;
@@ -360,6 +371,7 @@ void AppSettings::resetDefaults() {
   setDefaultDragAction(QStringLiteral("copy"));
   setAutoClearAfterDragOut(false);
   setAutoHideAfterDragOut(true);
+  setPersistSession(false);
   setEnableBlur(true);
   setPinned(false);
   setDefaultArchiveFormat(QStringLiteral("tar.zst"));

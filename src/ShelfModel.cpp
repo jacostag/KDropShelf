@@ -8,6 +8,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QJsonObject>
 #include <QMimeDatabase>
 #include <QPainter>
 #include <QPixmap>
@@ -652,6 +653,91 @@ void ShelfModel::startDragSingle(int index, bool preferMove) {
   const bool shiftHeld = QGuiApplication::keyboardModifiers().testFlag(Qt::ShiftModifier);
   const Qt::DropAction defaultAction = resolveDefaultDropAction(preferMove, shiftHeld);
   executeDrag(buildMimeDataForIndex(index), m_items.at(index).name, defaultAction, index);
+}
+
+QJsonArray ShelfModel::toJson(const QString &blobDir) const {
+  QJsonArray arr;
+  for (const ShelfItem &item : m_items) {
+    QJsonObject obj;
+    if (!item.localPath.isEmpty() && QFileInfo::exists(item.localPath)) {
+      if (item.isTempFile && !blobDir.isEmpty()) {
+        QDir dir(blobDir);
+        if (!dir.exists()) {
+          dir.mkpath(QStringLiteral("."));
+        }
+        const QString shortId = QUuid::createUuid().toString(QUuid::Id128).left(8);
+        const QString blobName = QStringLiteral("%1-%2").arg(shortId, item.name);
+        const QString destPath = dir.filePath(blobName);
+        if (QFile::copy(item.localPath, destPath)) {
+          obj.insert(QStringLiteral("type"), QStringLiteral("blob"));
+          obj.insert(QStringLiteral("blobName"), blobName);
+          obj.insert(QStringLiteral("fileName"), item.name);
+          arr.append(obj);
+        }
+      } else {
+        obj.insert(QStringLiteral("type"), QStringLiteral("file"));
+        obj.insert(QStringLiteral("path"), item.localPath);
+        arr.append(obj);
+      }
+    } else if (item.kind == QStringLiteral("url") && item.url.isValid()) {
+      obj.insert(QStringLiteral("type"), QStringLiteral("url"));
+      obj.insert(QStringLiteral("url"), item.url.toString());
+      arr.append(obj);
+    } else if (item.kind == QStringLiteral("text") && !item.rawText.isEmpty()) {
+      obj.insert(QStringLiteral("type"), QStringLiteral("text"));
+      obj.insert(QStringLiteral("text"), item.rawText);
+      arr.append(obj);
+    }
+  }
+  return arr;
+}
+
+int ShelfModel::loadFromJson(const QJsonArray &items, const QString &blobDir) {
+  int loaded = 0;
+  for (const QJsonValue &val : items) {
+    const QJsonObject obj = val.toObject();
+    const QString type = obj.value(QStringLiteral("type")).toString();
+    if (type == QStringLiteral("file")) {
+      const QString path = obj.value(QStringLiteral("path")).toString();
+      if (!path.isEmpty() && QFileInfo::exists(path)) {
+        loaded += addUrls({QUrl::fromLocalFile(path)});
+      }
+    } else if (type == QStringLiteral("blob")) {
+      const QString blobName = obj.value(QStringLiteral("blobName")).toString();
+      const QString fileName = obj.value(QStringLiteral("fileName")).toString();
+      const QString srcBlob = QDir(blobDir).filePath(blobName);
+      if (!blobName.isEmpty() && QFileInfo::exists(srcBlob)) {
+        const QString dir = ensureTempDir();
+        QString destPath = QDir(dir).filePath(fileName.isEmpty() ? blobName : fileName);
+        int suffix = 1;
+        while (QFileInfo::exists(destPath)) {
+          const QFileInfo fi(fileName.isEmpty() ? blobName : fileName);
+          destPath = QDir(dir).filePath(
+            fi.suffix().isEmpty()
+              ? QStringLiteral("%1-%2").arg(fi.completeBaseName()).arg(suffix++)
+              : QStringLiteral("%1-%2.%3").arg(fi.completeBaseName()).arg(suffix++).arg(fi.suffix())
+          );
+        }
+        if (QFile::copy(srcBlob, destPath)) {
+          const int prevCount = m_items.size();
+          if (addUrls({QUrl::fromLocalFile(destPath)}) > 0 && m_items.size() > prevCount) {
+            m_items.last().isTempFile = true;
+            ++loaded;
+          }
+        }
+      }
+    } else if (type == QStringLiteral("url")) {
+      const QUrl url(obj.value(QStringLiteral("url")).toString());
+      if (url.isValid()) {
+        loaded += addUrls({url});
+      }
+    } else if (type == QStringLiteral("text")) {
+      if (addText(obj.value(QStringLiteral("text")).toString())) {
+        ++loaded;
+      }
+    }
+  }
+  return loaded;
 }
 
 QString ShelfModel::formatByteSize(qint64 bytes) {

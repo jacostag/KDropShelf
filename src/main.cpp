@@ -173,6 +173,11 @@ int main(int argc, char *argv[]) {
   controller.attachEdgeWindow(qobject_cast<QQuickWindow *>(engine.rootObjects().at(1)));
   controller.attachSettingsWindow(qobject_cast<QQuickWindow *>(engine.rootObjects().at(2)));
 
+  if (!parser.isSet(smokeExitOpt)) {
+    controller.restoreSession();
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, &controller, &ShelfController::saveSession);
+  }
+
   if (parser.isSet(addOpt) || !parser.positionalArguments().isEmpty()) {
     QStringList uris = parser.values(addOpt);
     uris.append(parser.positionalArguments());

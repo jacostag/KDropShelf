@@ -2,6 +2,9 @@
 #include "ShelfController.h"
 #include "ShelfModel.h"
 
+#include <QDir>
+#include <QFile>
+#include <QImage>
 #include <QMargins>
 #include <QPoint>
 #include <QQuickWindow>
@@ -142,6 +145,72 @@ private Q_SLOTS:
     QCOMPARE(controller.shelfCount(), 1);
     QCOMPARE(controller.totalItemCount(), 1);
     QVERIFY(controller.modelForShelf(secondId) == nullptr);
+  }
+
+  void testSessionPersistenceRoundTripAndPurge() {
+    QTemporaryDir workDir;
+    QVERIFY(workDir.isValid());
+    const QString stateDir = workDir.filePath(QStringLiteral("state"));
+
+    const QString realFile = workDir.filePath(QStringLiteral("notes.txt"));
+    QFile f(realFile);
+    QVERIFY(f.open(QIODevice::WriteOnly));
+    f.write("persisted file");
+    f.close();
+
+    {
+      AppSettings settings(workDir.filePath(QStringLiteral("testrc")), false);
+      QVERIFY(!settings.persistSession());
+      settings.setPersistSession(true);
+
+      ShelfModel primaryModel(workDir.filePath(QStringLiteral("staging-1")));
+      ShelfController controller(&settings, &primaryModel);
+      controller.setSessionStateDir(stateDir);
+
+      QQuickWindow primaryWin;
+      primaryWin.resize(348, 276);
+      controller.attachShelfWindow(&primaryWin);
+      controller.setShelfTitle(0, QStringLiteral("Inbox"));
+
+      QCOMPARE(primaryModel.addUrls({QUrl::fromLocalFile(realFile)}), 1);
+      QVERIFY(primaryModel.addText(QStringLiteral("Remember me")));
+      QImage shot(24, 24, QImage::Format_ARGB32);
+      shot.fill(Qt::green);
+      QVERIFY(primaryModel.addImage(shot, QStringLiteral("clip.png")));
+
+      const int secondId = controller.createShelf(QStringLiteral("Slides"), 0);
+      QVERIFY(secondId > 0);
+      QVERIFY(controller.modelForShelf(secondId)->addText(QStringLiteral("https://kde.org")));
+      QVERIFY(controller.modelForShelf(secondId)->addText(QStringLiteral("Slide caption")));
+
+      controller.saveSession();
+      QVERIFY(QFile::exists(QDir(stateDir).filePath(QStringLiteral("session.json"))));
+    }
+
+    // Restore into a completely fresh controller/model
+    {
+      AppSettings settings(workDir.filePath(QStringLiteral("testrc")), false);
+      QVERIFY(settings.persistSession());
+
+      ShelfModel restoredPrimary(workDir.filePath(QStringLiteral("staging-2")));
+      ShelfController restored(&settings, &restoredPrimary);
+      restored.setSessionStateDir(stateDir);
+
+      QQuickWindow primaryWin;
+      primaryWin.resize(348, 276);
+      restored.attachShelfWindow(&primaryWin);
+      restored.restoreSession();
+
+      QCOMPARE(restored.shelfCount(), 2);
+      QCOMPARE(restored.shelfTitle(0), QStringLiteral("Inbox"));
+      QCOMPARE(restoredPrimary.count(), 3);
+      QCOMPARE(restored.totalItemCount(), 5);
+
+      // Disabling persistence immediately purges saved session and blobs
+      settings.setPersistSession(false);
+      QVERIFY(!QFile::exists(QDir(stateDir).filePath(QStringLiteral("session.json"))));
+      QVERIFY(!QDir(QDir(stateDir).filePath(QStringLiteral("blobs"))).exists());
+    }
   }
 };
 

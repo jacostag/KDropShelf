@@ -27,6 +27,7 @@ class AppSettings : public QObject {
   Q_PROPERTY(QString defaultDragAction READ defaultDragAction WRITE setDefaultDragAction NOTIFY defaultDragActionChanged)
   Q_PROPERTY(bool autoClearAfterDragOut READ autoClearAfterDragOut WRITE setAutoClearAfterDragOut NOTIFY autoClearAfterDragOutChanged)
   Q_PROPERTY(bool autoHideAfterDragOut READ autoHideAfterDragOut WRITE setAutoHideAfterDragOut NOTIFY autoHideAfterDragOutChanged)
+  Q_PROPERTY(bool persistSession READ persistSession WRITE setPersistSession NOTIFY persistSessionChanged)
   Q_PROPERTY(bool enableBlur READ enableBlur WRITE setEnableBlur NOTIFY enableBlurChanged)
   Q_PROPERTY(bool pinned READ pinned WRITE setPinned NOTIFY pinnedChanged)
 
@@ -83,6 +84,9 @@ public:
   bool autoHideAfterDragOut() const { return m_autoHideAfterDragOut; }
   void setAutoHideAfterDragOut(bool value);
 
+  bool persistSession() const { return m_persistSession; }
+  void setPersistSession(bool value);
+
   bool enableBlur() const { return m_enableBlur; }
   void setEnableBlur(bool value);
 
@@ -127,6 +131,7 @@ Q_SIGNALS:
   void defaultDragActionChanged();
   void autoClearAfterDragOutChanged();
   void autoHideAfterDragOutChanged();
+  void persistSessionChanged();
   void enableBlurChanged();
   void pinnedChanged();
   void defaultArchiveFormatChanged();
@@ -159,6 +164,7 @@ private:
   QString m_defaultDragAction = QStringLiteral("copy");
   bool m_autoClearAfterDragOut = false;
   bool m_autoHideAfterDragOut = true;
+  bool m_persistSession = false;
   bool m_enableBlur = true;
   bool m_pinned = false;
   QString m_defaultArchiveFormat = QStringLiteral("tar.zst");

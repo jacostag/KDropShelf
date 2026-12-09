@@ -2,6 +2,7 @@
 
 #include <QAbstractListModel>
 #include <QImage>
+#include <QJsonArray>
 #include <QMimeData>
 #include <QUrl>
 #include <QVector>
@@ -81,6 +82,8 @@ public:
   QMimeData *buildMimeDataForAll() const;
   QMimeData *buildMimeDataForIndex(int index) const;
   void handleDragCompleted(Qt::DropAction result, int singleIndex, bool autoClear);
+  QJsonArray toJson(const QString &blobDir) const;
+  int loadFromJson(const QJsonArray &items, const QString &blobDir);
 
   static Qt::DropAction resolveDefaultDropAction(bool preferMove, bool shiftHeld);
   static QString formatByteSize(qint64 bytes);

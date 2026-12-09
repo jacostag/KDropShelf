@@ -22,7 +22,7 @@ KDropShelf is a native KDE Plasma 6 Wayland floating drag-and-drop staging shelf
 - Native Breeze/Kirigami 6 styling with frosted translucency and KWin blur-behind (`KWindowEffects::enableBlurBehind`), compact stacked-card deck view + expandable item list.
 
 ### 2.3 Item Staging & Lifecycle
-- Ephemeral in-memory staging pad.
+- Ephemeral in-memory staging pad by default, with an optional **Restore shelves and staged items across restarts** (`persistSession`, default `false`) setting that saves all shelves and staged items (including temp blobs) to `$XDG_STATE_HOME/kdropshelf/session.json` + `blobs/` and purges them immediately when disabled.
 - Accepts local files, directories, image files (with async thumbnails), raw dropped/pasted images (`QImage`), URLs, and plain text snippets.
 - Deduplicates identical paths/URLs/text.
 - Plain text snippets drag out strictly as `text/plain` without creating temporary files or attaching `text/uri-list`; web URLs drag out with both `text/uri-list` and `text/plain` without creating temporary files.

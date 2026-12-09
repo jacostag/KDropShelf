@@ -31,6 +31,7 @@ public:
 
   void setQmlEngine(QQmlApplicationEngine *engine);
   void setThumbnailProvider(ThumbnailImageProvider *provider);
+  void setSessionStateDir(const QString &dirPath);
 
   void attachShelfWindow(QQuickWindow *window);
   void attachEdgeWindow(QQuickWindow *window);
@@ -66,6 +67,9 @@ public:
 
   Q_INVOKABLE void openSettings();
   Q_INVOKABLE void updateBlurMask();
+  Q_INVOKABLE void saveSession();
+  Q_INVOKABLE void restoreSession();
+  Q_INVOKABLE void clearSavedSession();
 
   static QMargins clampToScreen(const QPoint &cursorGlobalPos,
                                 const QSize &shelfSize,
@@ -104,6 +108,8 @@ private:
   void applyShelfMargins(ShelfSlot *slot, const QMargins &margins, QScreen *screen);
   void updateBlurMaskFor(ShelfSlot *slot);
   void showSlotAt(ShelfSlot *slot, const QMargins &margins, QScreen *screen, bool activate);
+  void scheduleSessionSave();
+  QString resolvedSessionStateDir() const;
   static bool isWayland();
 
   AppSettings *m_settings = nullptr;
@@ -117,4 +123,7 @@ private:
   QPointer<QQuickWindow> m_settingsWindow;
   QPoint m_lastCursorPos;
   bool m_hasCursorPos = false;
+  QString m_sessionStateDir;
+  QTimer m_sessionSaveTimer;
+  bool m_restoringSession = false;
 };

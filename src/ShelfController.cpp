@@ -11,7 +11,11 @@
 #include <QCoreApplication>
 #include <QCursor>
 #include <QDir>
+#include <QFile>
 #include <QGuiApplication>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QPainterPath>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
@@ -87,13 +91,26 @@ ShelfController::ShelfController(AppSettings *settings, ShelfModel *model, QObje
   });
   m_shelves.push_back(std::move(primary));
 
+  m_sessionSaveTimer.setSingleShot(true);
+  m_sessionSaveTimer.setInterval(300);
+  connect(&m_sessionSaveTimer, &QTimer::timeout, this, &ShelfController::saveSession);
+
   if (m_settings) {
     connect(m_settings, &AppSettings::edgeConfigChanged, this, &ShelfController::configureEdgeSurface);
     connect(m_settings, &AppSettings::enableBlurChanged, this, &ShelfController::updateBlurMask);
+    connect(m_settings, &AppSettings::persistSessionChanged, this, [this]() {
+      if (m_settings && m_settings->persistSession()) {
+        saveSession();
+      } else {
+        clearSavedSession();
+      }
+    });
   }
 
   if (m_primaryModel) {
     connect(m_primaryModel, &ShelfModel::countChanged, this, &ShelfController::totalItemCountChanged);
+    connect(m_primaryModel, &ShelfModel::countChanged, this, &ShelfController::scheduleSessionSave);
+    connect(m_primaryModel, &ShelfModel::dataChanged, this, &ShelfController::scheduleSessionSave);
     connect(m_primaryModel, &ShelfModel::dragFinished, this, [this](bool accepted, bool wasMove, int singleIndex) {
       if (accepted && m_primaryModel) {
         const Qt::DropAction action = wasMove ? Qt::MoveAction : Qt::CopyAction;
@@ -134,6 +151,160 @@ void ShelfController::setQmlEngine(QQmlApplicationEngine *engine) {
 
 void ShelfController::setThumbnailProvider(ThumbnailImageProvider *provider) {
   m_thumbnailProvider = provider;
+}
+
+void ShelfController::setSessionStateDir(const QString &dirPath) {
+  m_sessionStateDir = dirPath;
+}
+
+QString ShelfController::resolvedSessionStateDir() const {
+  if (!m_sessionStateDir.isEmpty()) {
+    return m_sessionStateDir;
+  }
+  QString stateHome = qEnvironmentVariable("XDG_STATE_HOME");
+  if (stateHome.isEmpty()) {
+    stateHome = QDir::homePath() + QStringLiteral("/.local/state");
+  }
+  return QDir(stateHome).filePath(QStringLiteral("kdropshelf"));
+}
+
+void ShelfController::scheduleSessionSave() {
+  if (m_restoringSession || !m_settings || !m_settings->persistSession()) {
+    return;
+  }
+  m_sessionSaveTimer.start();
+}
+
+void ShelfController::saveSession() {
+  if (m_restoringSession || !m_settings || !m_settings->persistSession()) {
+    return;
+  }
+
+  const QString stateDir = resolvedSessionStateDir();
+  QDir dir(stateDir);
+  if (!dir.exists()) {
+    dir.mkpath(QStringLiteral("."));
+  }
+
+  const QString tempBlobDir = dir.filePath(QStringLiteral("blobs.new"));
+  const QString finalBlobDir = dir.filePath(QStringLiteral("blobs"));
+  QDir(tempBlobDir).removeRecursively();
+
+  QJsonArray shelvesArr;
+  for (const auto &slot : m_shelves) {
+    if (!slot) {
+      continue;
+    }
+    QJsonObject sObj;
+    sObj.insert(QStringLiteral("isSecondary"), slot->isSecondary);
+    sObj.insert(QStringLiteral("title"), slot->title);
+    sObj.insert(QStringLiteral("pinned"), slot->isSecondary ? slot->pinned : (m_settings && m_settings->pinned()));
+    sObj.insert(QStringLiteral("hasCustomPosition"), slot->hasCustomPosition);
+    sObj.insert(QStringLiteral("marginLeft"), slot->currentMargins.left());
+    sObj.insert(QStringLiteral("marginTop"), slot->currentMargins.top());
+    sObj.insert(QStringLiteral("items"), slot->model ? slot->model->toJson(tempBlobDir) : QJsonArray());
+    shelvesArr.append(sObj);
+  }
+
+  QJsonObject root;
+  root.insert(QStringLiteral("version"), 1);
+  root.insert(QStringLiteral("shelves"), shelvesArr);
+
+  QDir(finalBlobDir).removeRecursively();
+  if (QDir(tempBlobDir).exists()) {
+    QDir().rename(tempBlobDir, finalBlobDir);
+  }
+
+  QFile out(dir.filePath(QStringLiteral("session.json")));
+  if (out.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+    out.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
+    out.close();
+  }
+}
+
+void ShelfController::restoreSession() {
+  if (!m_settings || !m_settings->persistSession()) {
+    return;
+  }
+
+  const QString stateDir = resolvedSessionStateDir();
+  QFile in(QDir(stateDir).filePath(QStringLiteral("session.json")));
+  if (!in.exists() || !in.open(QIODevice::ReadOnly)) {
+    return;
+  }
+
+  const QJsonDocument doc = QJsonDocument::fromJson(in.readAll());
+  in.close();
+  if (!doc.isObject()) {
+    return;
+  }
+
+  const QString blobDir = QDir(stateDir).filePath(QStringLiteral("blobs"));
+  const QJsonArray shelvesArr = doc.object().value(QStringLiteral("shelves")).toArray();
+
+  m_restoringSession = true;
+  for (const QJsonValue &val : shelvesArr) {
+    const QJsonObject sObj = val.toObject();
+    const bool isSecondary = sObj.value(QStringLiteral("isSecondary")).toBool(false);
+    const QString title = sObj.value(QStringLiteral("title")).toString();
+    const bool pinned = sObj.value(QStringLiteral("pinned")).toBool(false);
+    const bool hasCustomPos = sObj.value(QStringLiteral("hasCustomPosition")).toBool(false);
+    const QMargins margins(
+      sObj.value(QStringLiteral("marginLeft")).toInt(48),
+      sObj.value(QStringLiteral("marginTop")).toInt(48),
+      0,
+      0
+    );
+    const QJsonArray items = sObj.value(QStringLiteral("items")).toArray();
+
+    if (!isSecondary) {
+      if (ShelfSlot *primary = ensurePrimarySlot()) {
+        if (!title.trimmed().isEmpty()) {
+          setShelfTitle(0, title);
+        }
+        primary->hasCustomPosition = hasCustomPos;
+        primary->currentMargins = margins;
+        if (primary->model) {
+          primary->model->loadFromJson(items, blobDir);
+        }
+        if (pinned && primary->window) {
+          showShelf();
+        }
+      }
+    } else {
+      const int id = createShelf(title, 0);
+      if (ShelfSlot *slot = findShelf(id)) {
+        slot->pinned = pinned;
+        slot->hasCustomPosition = hasCustomPos;
+        slot->currentMargins = margins;
+        if (slot->window) {
+          slot->window->setProperty("localPinned", pinned);
+        }
+        if (slot->model) {
+          slot->model->loadFromJson(items, blobDir);
+        }
+        if (slot->window) {
+          if (pinned) {
+            QScreen *screen = slot->currentScreen ? slot->currentScreen.data() : QGuiApplication::primaryScreen();
+            showSlotAt(slot, margins, screen, false);
+          } else {
+            slot->wasVisibleBeforeToggle = true;
+            slot->window->hide();
+          }
+        }
+      }
+    }
+  }
+  m_restoringSession = false;
+  Q_EMIT totalItemCountChanged();
+}
+
+void ShelfController::clearSavedSession() {
+  m_sessionSaveTimer.stop();
+  const QString stateDir = resolvedSessionStateDir();
+  QFile::remove(QDir(stateDir).filePath(QStringLiteral("session.json")));
+  QDir(QDir(stateDir).filePath(QStringLiteral("blobs"))).removeRecursively();
+  QDir(QDir(stateDir).filePath(QStringLiteral("blobs.new"))).removeRecursively();
 }
 
 bool ShelfController::isWayland() {
@@ -283,6 +454,8 @@ int ShelfController::createShelf(const QString &title, int sourceShelfId) {
     }
   });
   connect(slotRaw->model, &ShelfModel::countChanged, this, &ShelfController::totalItemCountChanged);
+  connect(slotRaw->model, &ShelfModel::countChanged, this, &ShelfController::scheduleSessionSave);
+  connect(slotRaw->model, &ShelfModel::dataChanged, this, &ShelfController::scheduleSessionSave);
   connect(slotRaw->model, &ShelfModel::dragFinished, this, [this, newId](bool accepted, bool wasMove, int singleIndex) {
     if (ShelfSlot *s = findShelf(newId)) {
       if (accepted && s->model) {
@@ -372,6 +545,7 @@ int ShelfController::createShelf(const QString &title, int sourceShelfId) {
 
   Q_EMIT shelfCountChanged();
   Q_EMIT totalItemCountChanged();
+  scheduleSessionSave();
   return newId;
 }
 
@@ -408,6 +582,7 @@ void ShelfController::closeShelf(int shelfId) {
       Q_EMIT shelfCountChanged();
       Q_EMIT totalItemCountChanged();
       Q_EMIT shelfVisibleChanged();
+      scheduleSessionSave();
       return;
     }
   }
@@ -426,6 +601,7 @@ void ShelfController::setShelfTitle(int shelfId, const QString &title) {
   if (slot->window) {
     slot->window->setProperty("shelfTitle", cleaned);
   }
+  scheduleSessionSave();
 }
 
 void ShelfController::setShelfPinned(int shelfId, bool pinned) {
@@ -434,6 +610,7 @@ void ShelfController::setShelfPinned(int shelfId, bool pinned) {
     return;
   }
   slot->pinned = pinned;
+  scheduleSessionSave();
 }
 
 void ShelfController::configureShelfSurface(ShelfSlot *slot) {
@@ -771,6 +948,7 @@ void ShelfController::endWindowDragFor(int shelfId) {
   if (ShelfSlot *slot = findShelf(shelfId)) {
     slot->moveCommitPending = false;
     slot->moveCommitFallbackTimer.stop();
+    scheduleSessionSave();
   }
 }
 
