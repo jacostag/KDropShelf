@@ -95,7 +95,7 @@ int main(int argc, char *argv[]) {
   KAboutData aboutData(
     QStringLiteral("kdropshelf"),
     i18n("KDropShelf"),
-    QStringLiteral("0.1.2"),
+    QStringLiteral("0.1.3"),
     i18n("Dropover-style floating drag-and-drop shelf for KDE Plasma 6 Wayland"),
     KAboutLicense::GPL_V3
   );

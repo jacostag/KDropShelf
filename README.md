@@ -35,9 +35,9 @@ A native **Dropover-style floating drag-and-drop staging shelf** built for **KDE
   - **Temporary LAN HTTP Share (QR Code)**: Ephemeral local download page with a random URL token and scannable QR code for phones/laptops on the same Wi-Fi
   - **Async Quick Archive** (`.tar.zst` with configurable Zstd level, or `.zip`), **Copy Paths** (`newline` / `quoted` / `uri`), **KDE Connect Share**, **Custom Action Command**, and **Dolphin Service Menu** (*Send to KDropShelf*)
 
-## Custom Action Command
+## Custom Actions
 
-In **Settings → Quick Actions**, you can configure a **Custom action label** and **Custom action command** that appears in the shelf's **Share** menu:
+In **Settings → Custom Actions**, you can add as many custom shell actions as you want, toggle each one on/off with a checkbox, or start from the 4 pre-populated disabled examples. When one or more actions are enabled, a **Custom Actions** (terminal icon) button appears in the shelf's bottom bar and opens a list of all enabled actions by name:
 
 1. KDropShelf materializes all staged items (including clipboard images and text snippets) to local paths.
 2. Placeholders are replaced with safely POSIX single-quoted paths:
@@ -64,20 +64,20 @@ In **Settings → Quick Actions**, you can configure a **Custom action label** a
 
 Ready-to-install precompiled Linux packages are published automatically on the **[KDropShelf Latest Release](https://github.com/jacostag/KDropShelf/releases/latest)** page:
 
-- **Precompiled Binary Bundle**: `kdropshelf-0.1.2-linux-x86_64-bin.tar.gz`
-- **Universal Tarball**: `kdropshelf-0.1.2-linux-x86_64.tar.gz`
-- **Arch Linux (`kdropshelf` & `kdropshelf-bin`)**: `kdropshelf-0.1.2-1-x86_64.pkg.tar.zst` / `kdropshelf-bin-0.1.2-1-x86_64.pkg.tar.zst`
-- **Fedora**: `kdropshelf-0.1.2-1.*.x86_64.rpm`
-- **Debian Trixie**: `kdropshelf-0.1.2-debian-trixie-amd64.deb`
-- **Ubuntu 25.04**: `kdropshelf-0.1.2-ubuntu-25.04-amd64.deb`
+- **Precompiled Binary Bundle**: `kdropshelf-0.1.3-linux-x86_64-bin.tar.gz`
+- **Universal Tarball**: `kdropshelf-0.1.3-linux-x86_64.tar.gz`
+- **Arch Linux (`kdropshelf` & `kdropshelf-bin`)**: `kdropshelf-0.1.3-1-x86_64.pkg.tar.zst` / `kdropshelf-bin-0.1.3-1-x86_64.pkg.tar.zst`
+- **Fedora**: `kdropshelf-0.1.3-1.*.x86_64.rpm`
+- **Debian Trixie**: `kdropshelf-0.1.3-debian-trixie-amd64.deb`
+- **Ubuntu 25.04**: `kdropshelf-0.1.3-ubuntu-25.04-amd64.deb`
 
 Visit the **[Releases](https://github.com/jacostag/KDropShelf/releases/latest)** tab of this repository to download the package for your distribution.
 
 ### Precompiled Binary Bundle / Universal Tarball (`.tar.gz`)
 
 ```bash
-tar -xzf kdropshelf-0.1.2-linux-x86_64-bin.tar.gz
-cd kdropshelf-0.1.2-linux-x86_64-bin
+tar -xzf kdropshelf-0.1.3-linux-x86_64-bin.tar.gz
+cd kdropshelf-0.1.3-linux-x86_64-bin
 sudo ./install.sh
 ```
 
@@ -94,7 +94,7 @@ To uninstall later, run `sudo ./uninstall.sh` from the extracted directory.
 Install the prebuilt package from GitHub Releases (no compilation needed):
 
 ```bash
-sudo pacman -U kdropshelf-bin-0.1.2-1-x86_64.pkg.tar.zst
+sudo pacman -U kdropshelf-bin-0.1.3-1-x86_64.pkg.tar.zst
 ```
 
 Or build from source locally using `packaging/PKGBUILD`:
@@ -109,7 +109,7 @@ makepkg -si
 Install the prebuilt RPM from GitHub Releases:
 
 ```bash
-sudo dnf install ./kdropshelf-0.1.2-*.x86_64.rpm
+sudo dnf install ./kdropshelf-0.1.3-*.x86_64.rpm
 ```
 
 ### Debian / Ubuntu (`.deb`)
@@ -118,10 +118,10 @@ Install the prebuilt `.deb` package for your release from GitHub Releases:
 
 ```bash
 # Debian Trixie
-sudo apt install ./kdropshelf-0.1.2-debian-trixie-amd64.deb
+sudo apt install ./kdropshelf-0.1.3-debian-trixie-amd64.deb
 
 # Ubuntu 25.04
-sudo apt install ./kdropshelf-0.1.2-ubuntu-25.04-amd64.deb
+sudo apt install ./kdropshelf-0.1.3-ubuntu-25.04-amd64.deb
 ```
 
 ## Enable Background Service & KWin 6 Script

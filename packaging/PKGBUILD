@@ -1,6 +1,6 @@
 # Maintainer: jacostag <5092159+jacostag@users.noreply.github.com>
 pkgname=kdropshelf
-pkgver=0.1.2
+pkgver=0.1.3
 pkgrel=1
 pkgdesc="Dropover-style floating drag-and-drop shelf for KDE Plasma 6 Wayland"
 arch=('x86_64' 'aarch64')

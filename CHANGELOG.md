@@ -2,6 +2,15 @@
 
 All notable changes to **KDropShelf** are documented in this file.
 
+## [v0.1.3] - 2026-12-09
+
+### Added
+- **Unlimited Custom Actions with Enable Checkboxes**: Add, edit, enable/disable, or remove as many custom shell actions as desired in **Settings → Custom Actions**, pre-populated with 4 disabled starter examples (`Upload to 0x0.st`, `Optimize Images`, `Open in Kate`, `Copy SHA-256`) and automatic migration of any legacy single custom action.
+- **Dedicated Custom Actions Shelf Menu**: A terminal icon button in the shelf's bottom action bar (automatically hidden when zero actions are enabled) opens a popup menu listing all enabled custom actions by name.
+
+### Changed
+- **Tabbed Settings Window**: Reorganized **KDropShelf Settings** into 4 independently scrollable topic tabs (**General & Shelf**, **Triggers**, **Quick Actions**, **Custom Actions**).
+
 ## [v0.1.2] - 2026-12-09
 
 ### Added
