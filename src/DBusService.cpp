@@ -1,15 +1,20 @@
 #include "DBusService.h"
 
+#include "ActionEngine.h"
 #include "ShelfController.h"
 #include "ShelfModel.h"
 
 #include <QDBusConnection>
 #include <QDebug>
 
-DBusService::DBusService(ShelfController *controller, ShelfModel *model, QObject *parent)
+DBusService::DBusService(ShelfController *controller,
+                         ShelfModel *model,
+                         ActionEngine *actions,
+                         QObject *parent)
   : QDBusAbstractAdaptor(parent)
   , m_controller(controller)
   , m_model(model)
+  , m_actions(actions)
 {
 }
 
@@ -66,6 +71,15 @@ void DBusService::AddUris(const QStringList &uris) {
 void DBusService::Clear() {
   if (m_model) {
     m_model->clear();
+  }
+}
+
+void DBusService::PasteClipboard() {
+  if (m_actions) {
+    m_actions->pasteClipboard(false);
+  }
+  if (m_controller) {
+    m_controller->showShelf();
   }
 }
 

@@ -195,6 +195,17 @@ void ActionEngine::createArchive(const QString &formatOverride) {
   proc->start(program, args);
 }
 
+void ActionEngine::markInternalClipboardWrite() {
+  m_lastInternalClipboardWriteMs = QDateTime::currentMSecsSinceEpoch();
+}
+
+bool ActionEngine::isRecentInternalClipboardWrite() const {
+  if (m_lastInternalClipboardWriteMs <= 0) {
+    return false;
+  }
+  return (QDateTime::currentMSecsSinceEpoch() - m_lastInternalClipboardWriteMs) < 800;
+}
+
 void ActionEngine::copyPaths() {
   if (!m_model || m_model->count() == 0) {
     Q_EMIT toastMessage(QStringLiteral("Nothing to copy"), true);
@@ -209,6 +220,7 @@ void ActionEngine::copyPaths() {
   }
 
   if (QClipboard *cb = QGuiApplication::clipboard()) {
+    markInternalClipboardWrite();
     cb->setText(formatted);
     Q_EMIT toastMessage(
       QStringLiteral("Copied %1 path(s)").arg(m_model->count()),
@@ -236,6 +248,7 @@ void ActionEngine::copyItem(int index) {
   }
 
   if (QClipboard *cb = QGuiApplication::clipboard()) {
+    markInternalClipboardWrite();
     cb->setText(text);
     Q_EMIT toastMessage(
       item.kind == QStringLiteral("text")
@@ -246,7 +259,7 @@ void ActionEngine::copyItem(int index) {
   }
 }
 
-int ActionEngine::pasteClipboard() {
+int ActionEngine::pasteClipboard(bool silent) {
   if (!m_model) {
     return 0;
   }
@@ -258,7 +271,9 @@ int ActionEngine::pasteClipboard() {
 
   const QMimeData *mime = cb->mimeData();
   if (!mime) {
-    Q_EMIT toastMessage(QStringLiteral("Clipboard is empty"), true);
+    if (!silent) {
+      Q_EMIT toastMessage(QStringLiteral("Clipboard is empty"), true);
+    }
     return 0;
   }
 
@@ -280,7 +295,7 @@ int ActionEngine::pasteClipboard() {
 
   if (added > 0) {
     Q_EMIT toastMessage(QStringLiteral("Pasted %1 item(s)").arg(added), false);
-  } else {
+  } else if (!silent) {
     Q_EMIT toastMessage(QStringLiteral("Nothing new in clipboard"), true);
   }
   return added;
@@ -374,6 +389,7 @@ void ActionEngine::openItem(int index) {
     QDesktopServices::openUrl(item.url);
   } else if (!item.rawText.isEmpty()) {
     if (QClipboard *cb = QGuiApplication::clipboard()) {
+      markInternalClipboardWrite();
       cb->setText(item.rawText);
       Q_EMIT toastMessage(QStringLiteral("Copied text to clipboard"), false);
     }
@@ -751,6 +767,7 @@ void ActionEngine::copyLanShareUrl() {
     return;
   }
   if (QClipboard *cb = QGuiApplication::clipboard()) {
+    markInternalClipboardWrite();
     cb->setText(url);
     Q_EMIT toastMessage(QStringLiteral("Copied LAN share URL"), false);
   }
@@ -802,6 +819,7 @@ void ActionEngine::runCustomAction() {
             if (ok) {
               if (out.startsWith(QStringLiteral("http://")) || out.startsWith(QStringLiteral("https://"))) {
                 if (QClipboard *cb = QGuiApplication::clipboard()) {
+                  markInternalClipboardWrite();
                   cb->setText(out);
                 }
                 Q_EMIT toastMessage(QStringLiteral("%1: URL copied to clipboard").arg(actionLabel), false);

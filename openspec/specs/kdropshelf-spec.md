@@ -6,7 +6,9 @@ KDropShelf is a native KDE Plasma 6 Wayland floating drag-and-drop staging shelf
 ## 2. Functional Requirements
 
 ### 2.1 Summoning Triggers & Presence
-- **Global Shortcut (`KGlobalAccel`)**: Default `Meta+Shift+D`, editable in Plasma System Settings (`kcmshell6 kcm_keys`), toggleable in KDropShelf settings.
+- **Global Shortcuts (`KGlobalAccel`)**: Default `Meta+Shift+D` (toggle shelf) and `Meta+Shift+V` (send clipboard to shelf), editable in Plasma System Settings (`kcmshell6 kcm_keys`), toggleable in KDropShelf settings.
+- **Opt-in Clipboard Watch**: Optional `autoSummonOnClipboard` setting (default `false`) observing `QClipboard` and Klipper D-Bus (`clipboardHistoryUpdated`) with a self-write loop guard to auto-stage and summon the shelf on copy.
+- **Plasma 6 Panel Widget (`org.kde.kdropshelf.applet`)**: Pure-QML Plasmoid providing a panel icon with click-to-toggle, direct drag-and-drop staging onto the panel icon, and a quick-actions popup.
 - **KWin 6 Cursor-Shake Script**: Native KWin 6 JavaScript script (`kdropshelf-shake`, `contents/code/main.js`) observing `workspace.cursorPosChanged`, requiring configurable horizontal or vertical direction reversals (`reversals`, default 3) within a sliding time window (`windowMs`, default 500ms) and minimum travel per leg (`minDistancePx`, default 40px), invoking Session D-Bus `SummonAt(x, y)` and throttled `UpdateCursorPos(x, y)`.
 - **LayerShellQt Screen-Edge Hot-Strip**: Thin transparent `LayerOverlay` strip anchored to `right`, `left`, or `top` (`edgeStripWidthPx`, default 10px, `exclusiveZone = -1`) with a QML `DropArea` and configurable hover dwell timer (`edgeHoverDwellMs`, default 260ms).
 - **System Tray (`KStatusNotifierItem`)**: Native Plasma tray icon with left-click toggle and context menu (*Toggle Shelf*, *Paste from Clipboard*, *Clear Shelf*, *Settings…*, *Quit*).
@@ -54,6 +56,7 @@ KDropShelf is a native KDE Plasma 6 Wayland floating drag-and-drop staging shelf
   - `Hide()`
   - `AddUris(QStringList uris)`
   - `Clear()`
+  - `PasteClipboard()`
   - `NewShelf(QString title)`
   - `OpenSettings()`
 

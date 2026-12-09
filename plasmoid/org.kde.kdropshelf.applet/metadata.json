@@ -1,0 +1,18 @@
+{
+  "KPackageStructure": "Plasma/Applet",
+  "KPlugin": {
+    "Authors": [
+      {
+        "Name": "KDropShelf Contributors"
+      }
+    ],
+    "Category": "Utilities",
+    "Description": "Panel drop target and quick launcher for KDropShelf floating staging shelf",
+    "Icon": "folder-drag-accept",
+    "Id": "org.kde.kdropshelf.applet",
+    "License": "GPL-3.0-or-later",
+    "Name": "KDropShelf",
+    "Version": "0.1.1"
+  },
+  "X-Plasma-API-Minimum-Version": "6.0"
+}

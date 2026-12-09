@@ -309,6 +309,22 @@ private Q_SLOTS:
       QCOMPARE(cb->text(), QStringLiteral("Single snippet text"));
     }
   }
+
+  void testInternalClipboardWriteGuard() {
+    QTemporaryDir workDir;
+    QVERIFY(workDir.isValid());
+
+    AppSettings settings(workDir.filePath(QStringLiteral("testrc")), false);
+    ShelfModel model(workDir.filePath(QStringLiteral("staging")));
+    QVERIFY(model.addText(QStringLiteral("Guarded text")));
+
+    ActionEngine engine(&model, &settings);
+    QVERIFY(!engine.isRecentInternalClipboardWrite());
+    engine.copyItem(0);
+    if (QGuiApplication::clipboard()) {
+      QVERIFY(engine.isRecentInternalClipboardWrite());
+    }
+  }
 };
 
 QTEST_MAIN(TestActionEngine)

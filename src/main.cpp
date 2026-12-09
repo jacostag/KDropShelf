@@ -12,6 +12,7 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QClipboard>
 #include <QCommandLineOption>
 #include <QCommandLineParser>
 #include <QDBusConnection>
@@ -32,6 +33,8 @@ bool forwardToRunningInstance(const QCommandLineParser &parser,
                               const QCommandLineOption &hideOpt,
                               const QCommandLineOption &summonOpt,
                               const QCommandLineOption &addOpt,
+                              const QCommandLineOption &pasteOpt,
+                              const QCommandLineOption &clearOpt,
                               const QCommandLineOption &newShelfOpt,
                               const QCommandLineOption &settingsOpt) {
   QDBusConnection bus = QDBusConnection::sessionBus();
@@ -65,6 +68,10 @@ bool forwardToRunningInstance(const QCommandLineParser &parser,
     iface.call(QStringLiteral("Show"));
   } else if (parser.isSet(hideOpt)) {
     iface.call(QStringLiteral("Hide"));
+  } else if (parser.isSet(pasteOpt)) {
+    iface.call(QStringLiteral("PasteClipboard"));
+  } else if (parser.isSet(clearOpt)) {
+    iface.call(QStringLiteral("Clear"));
   } else if (parser.isSet(newShelfOpt)) {
     iface.call(QStringLiteral("NewShelf"), parser.value(newShelfOpt));
   } else if (parser.isSet(settingsOpt)) {
@@ -107,6 +114,8 @@ int main(int argc, char *argv[]) {
   const QCommandLineOption hideOpt(QStringLiteral("hide"), i18n("Hide the floating shelf"));
   const QCommandLineOption summonOpt(QStringLiteral("summon"), i18n("Summon shelf at X,Y coordinates"), QStringLiteral("x,y"));
   const QCommandLineOption addOpt(QStringLiteral("add"), i18n("Add file path or URI to the shelf"), QStringLiteral("uri"));
+  const QCommandLineOption pasteOpt(QStringLiteral("paste"), i18n("Paste clipboard into the shelf and show it"));
+  const QCommandLineOption clearOpt(QStringLiteral("clear"), i18n("Clear all staged items from the primary shelf"));
   const QCommandLineOption newShelfOpt(QStringLiteral("new-shelf"), i18n("Spawn an additional floating shelf with optional title"), QStringLiteral("title"));
   const QCommandLineOption settingsOpt(QStringLiteral("settings"), i18n("Open KDropShelf settings"));
   const QCommandLineOption smokeExitOpt(QStringLiteral("smoke-test"), i18n("Load QML windows and exit immediately (for CI/testing)"));
@@ -116,6 +125,8 @@ int main(int argc, char *argv[]) {
   parser.addOption(hideOpt);
   parser.addOption(summonOpt);
   parser.addOption(addOpt);
+  parser.addOption(pasteOpt);
+  parser.addOption(clearOpt);
   parser.addOption(newShelfOpt);
   parser.addOption(settingsOpt);
   parser.addOption(smokeExitOpt);
@@ -125,7 +136,7 @@ int main(int argc, char *argv[]) {
   aboutData.processCommandLine(&parser);
 
   if (!parser.isSet(smokeExitOpt)
-      && forwardToRunningInstance(parser, toggleOpt, showOpt, hideOpt, summonOpt, addOpt, newShelfOpt, settingsOpt)) {
+      && forwardToRunningInstance(parser, toggleOpt, showOpt, hideOpt, summonOpt, addOpt, pasteOpt, clearOpt, newShelfOpt, settingsOpt)) {
     return 0;
   }
 
@@ -135,7 +146,7 @@ int main(int argc, char *argv[]) {
   ShelfController controller(&settings, &model);
 
   QObject dbusHolder;
-  DBusService dbusService(&controller, &model, &dbusHolder);
+  DBusService dbusService(&controller, &model, &actions, &dbusHolder);
   if (!parser.isSet(smokeExitOpt)) {
     dbusService.registerOnSessionBus();
   }
@@ -150,6 +161,46 @@ int main(int argc, char *argv[]) {
       controller.toggleShelf();
     }
   });
+
+  auto *pasteAction = new QAction(i18n("Send Clipboard to KDropShelf"), &app);
+  pasteAction->setObjectName(QStringLiteral("paste-clipboard-to-shelf"));
+  KGlobalAccel::setGlobalShortcut(pasteAction, QKeySequence(QStringLiteral("Meta+Shift+V")));
+  QObject::connect(pasteAction, &QAction::triggered, &controller, [&controller, &actions, &settings]() {
+    if (settings.enableGlobalShortcut()) {
+      actions.pasteClipboard(false);
+      controller.showShelf();
+    }
+  });
+
+  QTimer clipboardDebounce;
+  clipboardDebounce.setSingleShot(true);
+  clipboardDebounce.setInterval(250);
+  QObject::connect(&clipboardDebounce, &QTimer::timeout, &controller, [&controller, &actions, &settings]() {
+    if (!settings.autoSummonOnClipboard() || actions.isRecentInternalClipboardWrite()) {
+      return;
+    }
+    if (actions.pasteClipboard(true) > 0) {
+      controller.showShelf();
+    }
+  });
+
+  if (!parser.isSet(smokeExitOpt)) {
+    if (QClipboard *cb = QGuiApplication::clipboard()) {
+      QObject::connect(cb, &QClipboard::dataChanged, &clipboardDebounce, [&clipboardDebounce, &settings, &actions]() {
+        if (settings.autoSummonOnClipboard() && !actions.isRecentInternalClipboardWrite()) {
+          clipboardDebounce.start();
+        }
+      });
+    }
+    QDBusConnection::sessionBus().connect(
+      QStringLiteral("org.kde.klipper"),
+      QStringLiteral("/klipper"),
+      QStringLiteral("org.kde.klipper.klipper"),
+      QStringLiteral("clipboardHistoryUpdated"),
+      &clipboardDebounce,
+      SLOT(start())
+    );
+  }
 
   QQmlApplicationEngine engine;
   auto *thumbProvider = new ThumbnailImageProvider(&model);
@@ -185,6 +236,11 @@ int main(int argc, char *argv[]) {
     controller.showShelf();
   } else if (parser.isSet(showOpt) || parser.isSet(toggleOpt)) {
     controller.showShelf();
+  } else if (parser.isSet(pasteOpt)) {
+    actions.pasteClipboard(false);
+    controller.showShelf();
+  } else if (parser.isSet(clearOpt)) {
+    model.clear();
   } else if (parser.isSet(newShelfOpt)) {
     controller.createShelf(parser.value(newShelfOpt));
   } else if (parser.isSet(settingsOpt)) {

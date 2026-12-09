@@ -72,7 +72,7 @@ jobs:
           SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
           mkdir -p "${PREFIX}/bin" "${PREFIX}/lib/systemd/user" \
             "${PREFIX}/share/applications" "${PREFIX}/share/kio/servicemenus" \
-            "${PREFIX}/share/kwin/scripts"
+            "${PREFIX}/share/kwin/scripts" "${PREFIX}/share/plasma/plasmoids"
           install -m 755 "${SCRIPT_DIR}/usr/bin/kdropshelf" "${PREFIX}/bin/kdropshelf"
           sed "s|/usr/bin/kdropshelf|${PREFIX}/bin/kdropshelf|g" \
             "${SCRIPT_DIR}/usr/lib/systemd/user/kdropshelf.service" \
@@ -84,6 +84,9 @@ jobs:
           rm -rf "${PREFIX}/share/kwin/scripts/kdropshelf-shake"
           cp -a "${SCRIPT_DIR}/usr/share/kwin/scripts/kdropshelf-shake" \
             "${PREFIX}/share/kwin/scripts/kdropshelf-shake"
+          rm -rf "${PREFIX}/share/plasma/plasmoids/org.kde.kdropshelf.applet"
+          cp -a "${SCRIPT_DIR}/usr/share/plasma/plasmoids/org.kde.kdropshelf.applet" \
+            "${PREFIX}/share/plasma/plasmoids/org.kde.kdropshelf.applet"
           echo "Installed KDropShelf to ${PREFIX}"
           EOF
           chmod +x bundle-scripts/install.sh
@@ -96,7 +99,8 @@ jobs:
             "${PREFIX}/lib/systemd/user/kdropshelf.service" \
             "${PREFIX}/share/applications/org.kde.kdropshelf.desktop" \
             "${PREFIX}/share/kio/servicemenus/kdropshelf-servicemenu.desktop"
-          rm -rf "${PREFIX}/share/kwin/scripts/kdropshelf-shake"
+          rm -rf "${PREFIX}/share/kwin/scripts/kdropshelf-shake" \
+            "${PREFIX}/share/plasma/plasmoids/org.kde.kdropshelf.applet"
           echo "Uninstalled KDropShelf from ${PREFIX}"
           EOF
           chmod +x bundle-scripts/uninstall.sh
@@ -228,6 +232,7 @@ jobs:
           /usr/share/applications/org.kde.kdropshelf.desktop
           /usr/share/kio/servicemenus/kdropshelf-servicemenu.desktop
           /usr/share/kwin/scripts/kdropshelf-shake
+          /usr/share/plasma/plasmoids/org.kde.kdropshelf.applet
           EOF
           rpmbuild --define "_topdir ${PWD}/rpmbuild" -bb rpmbuild/SPECS/kdropshelf.spec
           cp rpmbuild/RPMS/x86_64/kdropshelf-*.rpm out/

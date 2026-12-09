@@ -23,6 +23,7 @@ AppSettings::AppSettings(const QString &configName, bool syncKWinOnSave, QObject
 void AppSettings::load() {
   const KConfigGroup triggers = m_config->group(QStringLiteral("Triggers"));
   m_enableGlobalShortcut = triggers.readEntry(QStringLiteral("EnableGlobalShortcut"), true);
+  m_autoSummonOnClipboard = triggers.readEntry(QStringLiteral("AutoSummonOnClipboard"), false);
   m_enableCursorShake = triggers.readEntry(QStringLiteral("EnableCursorShake"), true);
   m_shakeReversals = std::clamp(triggers.readEntry(QStringLiteral("ShakeReversals"), 3), 2, 10);
   m_shakeWindowMs = std::clamp(triggers.readEntry(QStringLiteral("ShakeWindowMs"), 500), 150, 1500);
@@ -63,6 +64,7 @@ void AppSettings::load() {
 void AppSettings::save() {
   KConfigGroup triggers = m_config->group(QStringLiteral("Triggers"));
   triggers.writeEntry(QStringLiteral("EnableGlobalShortcut"), m_enableGlobalShortcut);
+  triggers.writeEntry(QStringLiteral("AutoSummonOnClipboard"), m_autoSummonOnClipboard);
   triggers.writeEntry(QStringLiteral("EnableCursorShake"), m_enableCursorShake);
   triggers.writeEntry(QStringLiteral("ShakeReversals"), m_shakeReversals);
   triggers.writeEntry(QStringLiteral("ShakeWindowMs"), m_shakeWindowMs);
@@ -126,6 +128,15 @@ void AppSettings::setEnableGlobalShortcut(bool value) {
   m_enableGlobalShortcut = value;
   save();
   Q_EMIT enableGlobalShortcutChanged();
+}
+
+void AppSettings::setAutoSummonOnClipboard(bool value) {
+  if (m_autoSummonOnClipboard == value) {
+    return;
+  }
+  m_autoSummonOnClipboard = value;
+  save();
+  Q_EMIT autoSummonOnClipboardChanged();
 }
 
 void AppSettings::setEnableCursorShake(bool value) {
@@ -359,6 +370,7 @@ void AppSettings::setCustomActionCommand(const QString &value) {
 
 void AppSettings::resetDefaults() {
   setEnableGlobalShortcut(true);
+  setAutoSummonOnClipboard(false);
   setEnableCursorShake(true);
   setShakeReversals(3);
   setShakeWindowMs(500);

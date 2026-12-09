@@ -42,7 +42,7 @@ Kirigami.ApplicationWindow {
         spacing: 8
 
         QQC2.CheckBox {
-          text: qsTr("Enable (default Meta+Shift+D)")
+          text: qsTr("Enable (Meta+Shift+D toggle, Meta+Shift+V paste)")
           checked: appSettings.enableGlobalShortcut
           onToggled: appSettings.enableGlobalShortcut = checked
         }
@@ -52,6 +52,13 @@ Kirigami.ApplicationWindow {
           icon.name: "configure-shortcuts"
           onClicked: appSettings.openGlobalShortcutsKcm()
         }
+      }
+
+      QQC2.CheckBox {
+        Kirigami.FormData.label: qsTr("Clipboard watch:")
+        text: qsTr("Auto-stage and summon shelf when copying to clipboard")
+        checked: appSettings.autoSummonOnClipboard
+        onToggled: appSettings.autoSummonOnClipboard = checked
       }
 
       QQC2.CheckBox {

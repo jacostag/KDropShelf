@@ -9,6 +9,7 @@ class AppSettings : public QObject {
 
   // Trigger 1: KGlobalAccel
   Q_PROPERTY(bool enableGlobalShortcut READ enableGlobalShortcut WRITE setEnableGlobalShortcut NOTIFY enableGlobalShortcutChanged)
+  Q_PROPERTY(bool autoSummonOnClipboard READ autoSummonOnClipboard WRITE setAutoSummonOnClipboard NOTIFY autoSummonOnClipboardChanged)
 
   // Trigger 2: KWin Cursor Shake
   Q_PROPERTY(bool enableCursorShake READ enableCursorShake WRITE setEnableCursorShake NOTIFY enableCursorShakeChanged)
@@ -47,6 +48,9 @@ public:
 
   bool enableGlobalShortcut() const { return m_enableGlobalShortcut; }
   void setEnableGlobalShortcut(bool value);
+
+  bool autoSummonOnClipboard() const { return m_autoSummonOnClipboard; }
+  void setAutoSummonOnClipboard(bool value);
 
   bool enableCursorShake() const { return m_enableCursorShake; }
   void setEnableCursorShake(bool value);
@@ -119,6 +123,7 @@ public:
 
 Q_SIGNALS:
   void enableGlobalShortcutChanged();
+  void autoSummonOnClipboardChanged();
   void enableCursorShakeChanged();
   void shakeReversalsChanged();
   void shakeWindowMsChanged();
@@ -152,6 +157,7 @@ private:
   bool m_syncKWinOnSave = true;
 
   bool m_enableGlobalShortcut = true;
+  bool m_autoSummonOnClipboard = false;
   bool m_enableCursorShake = true;
   int m_shakeReversals = 3;
   int m_shakeWindowMs = 500;

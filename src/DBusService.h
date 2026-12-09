@@ -3,6 +3,7 @@
 #include <QDBusAbstractAdaptor>
 #include <QStringList>
 
+class ActionEngine;
 class ShelfController;
 class ShelfModel;
 
@@ -15,7 +16,10 @@ public:
   static constexpr const char *ObjectPath = "/Shelf";
   static constexpr const char *InterfaceName = "org.kde.kdropshelf.Shelf";
 
-  explicit DBusService(ShelfController *controller, ShelfModel *model, QObject *parent = nullptr);
+  explicit DBusService(ShelfController *controller,
+                       ShelfModel *model,
+                       ActionEngine *actions,
+                       QObject *parent = nullptr);
 
   bool registerOnSessionBus();
 
@@ -27,10 +31,12 @@ public Q_SLOTS:
   void Hide();
   void AddUris(const QStringList &uris);
   void Clear();
+  void PasteClipboard();
   void NewShelf(const QString &title);
   void OpenSettings();
 
 private:
   ShelfController *m_controller = nullptr;
   ShelfModel *m_model = nullptr;
+  ActionEngine *m_actions = nullptr;
 };

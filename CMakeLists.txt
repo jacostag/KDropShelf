@@ -119,6 +119,9 @@ install(FILES packaging/kdropshelf-servicemenu.desktop
 install(DIRECTORY kwin/kdropshelf-shake
   DESTINATION ${KDE_INSTALL_DATADIR}/kwin/scripts
 )
+install(DIRECTORY plasmoid/org.kde.kdropshelf.applet
+  DESTINATION ${KDE_INSTALL_DATADIR}/plasma/plasmoids
+)
 
 if(BUILD_TESTING)
   find_package(Qt6 6.7 REQUIRED COMPONENTS Test)

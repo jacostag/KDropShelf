@@ -35,7 +35,8 @@ public:
   Q_INVOKABLE void createArchive(const QString &formatOverride = QString());
   Q_INVOKABLE void copyPaths();
   Q_INVOKABLE void copyItem(int index);
-  Q_INVOKABLE int pasteClipboard();
+  Q_INVOKABLE int pasteClipboard(bool silent = false);
+  bool isRecentInternalClipboardWrite() const;
   Q_INVOKABLE void refreshKdeConnectDevices();
   Q_INVOKABLE void shareViaKdeConnect(const QString &deviceId = QString());
   Q_INVOKABLE void openItem(int index);
@@ -76,12 +77,14 @@ Q_SIGNALS:
 
 private:
   void setBusy(bool value);
+  void markInternalClipboardWrite();
   QString resolveOutputDir() const;
 
   ShelfModel *m_model = nullptr;
   AppSettings *m_settings = nullptr;
   LanShareServer *m_lanServer = nullptr;
   QString m_lanShareQrDataUrl;
+  qint64 m_lastInternalClipboardWriteMs = 0;
   bool m_busy = false;
   QVariantList m_kdeConnectDevices;
 };
