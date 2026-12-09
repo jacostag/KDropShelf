@@ -1,0 +1,122 @@
+cmake_minimum_required(VERSION 3.22)
+project(KDropShelf VERSION 0.1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_AUTOMOC ON)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+find_package(ECM 6.0.0 REQUIRED NO_MODULE)
+set(CMAKE_MODULE_PATH ${ECM_MODULE_PATH})
+
+include(KDEInstallDirs)
+include(KDECMakeSettings)
+include(KDECompilerSettings NO_POLICY_SCOPE)
+include(CTest)
+
+find_package(Qt6 6.7 REQUIRED COMPONENTS
+  Core
+  Gui
+  Widgets
+  Qml
+  Quick
+  QuickControls2
+  DBus
+)
+
+find_package(KF6 6.0 REQUIRED COMPONENTS
+  CoreAddons
+  I18n
+  GlobalAccel
+  Config
+  WindowSystem
+  StatusNotifierItem
+  KIO
+)
+
+find_package(LayerShellQt REQUIRED)
+
+qt_standard_project_setup(REQUIRES 6.7)
+
+add_library(kdropshelf_core STATIC
+  src/AppSettings.h
+  src/AppSettings.cpp
+  src/ShelfModel.h
+  src/ShelfModel.cpp
+  src/ThumbnailImageProvider.h
+  src/ThumbnailImageProvider.cpp
+  src/ActionEngine.h
+  src/ActionEngine.cpp
+  src/ShelfController.h
+  src/ShelfController.cpp
+  src/DBusService.h
+  src/DBusService.cpp
+  src/TrayManager.h
+  src/TrayManager.cpp
+)
+
+target_include_directories(kdropshelf_core PUBLIC
+  ${CMAKE_CURRENT_SOURCE_DIR}/src
+)
+
+target_link_libraries(kdropshelf_core PUBLIC
+  Qt6::Core
+  Qt6::Gui
+  Qt6::Widgets
+  Qt6::Qml
+  Qt6::Quick
+  Qt6::QuickControls2
+  Qt6::DBus
+  KF6::CoreAddons
+  KF6::I18n
+  KF6::GlobalAccel
+  KF6::ConfigCore
+  KF6::WindowSystem
+  KF6::StatusNotifierItem
+  KF6::KIOWidgets
+  LayerShellQt::Interface
+)
+
+qt_add_executable(kdropshelf
+  src/main.cpp
+)
+
+qt_add_qml_module(kdropshelf
+  URI KDropShelf
+  VERSION 1.0
+  QML_FILES
+    src/qml/ShelfWindow.qml
+    src/qml/EdgeTriggerWindow.qml
+    src/qml/SettingsWindow.qml
+    src/qml/ItemDelegate.qml
+)
+
+target_link_libraries(kdropshelf PRIVATE
+  kdropshelf_core
+)
+
+set(INSTALL_BINDIR "${CMAKE_INSTALL_FULL_BINDIR}")
+configure_file(
+  ${CMAKE_CURRENT_SOURCE_DIR}/packaging/kdropshelf.service.in
+  ${CMAKE_CURRENT_BINARY_DIR}/kdropshelf.service
+  @ONLY
+)
+
+install(TARGETS kdropshelf ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/kdropshelf.service
+  DESTINATION ${KDE_INSTALL_SYSTEMDUSERUNITDIR}
+)
+install(FILES packaging/org.kde.kdropshelf.desktop
+  DESTINATION ${KDE_INSTALL_APPDIR}
+)
+install(FILES packaging/kdropshelf-servicemenu.desktop
+  DESTINATION ${KDE_INSTALL_DATADIR}/kio/servicemenus
+)
+install(DIRECTORY kwin/kdropshelf-shake
+  DESTINATION ${KDE_INSTALL_DATADIR}/kwin/scripts
+)
+
+if(BUILD_TESTING)
+  find_package(Qt6 6.7 REQUIRED COMPONENTS Test)
+  add_subdirectory(tests)
+endif()
