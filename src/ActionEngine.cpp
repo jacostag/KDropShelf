@@ -71,9 +71,9 @@ QString ActionEngine::formatPaths(const QVector<ShelfItem> &items, const QString
       entries.push_back(shellQuote(raw));
     } else if (format == QStringLiteral("uri")) {
       if (!item.localPath.isEmpty()) {
-        entries.push_back(QUrl::fromLocalFile(item.localPath).toString());
+        entries.push_back(QUrl::fromLocalFile(item.localPath).toString(QUrl::FullyEncoded));
       } else if (item.url.isValid()) {
-        entries.push_back(item.url.toString());
+        entries.push_back(item.url.toString(QUrl::FullyEncoded));
       } else {
         entries.push_back(raw);
       }
