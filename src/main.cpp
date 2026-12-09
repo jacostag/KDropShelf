@@ -174,17 +174,23 @@ int main(int argc, char *argv[]) {
 
   QTimer clipboardDebounce;
   clipboardDebounce.setSingleShot(true);
-  clipboardDebounce.setInterval(250);
+  clipboardDebounce.setInterval(180);
   QObject::connect(&clipboardDebounce, &QTimer::timeout, &controller, [&controller, &actions, &settings]() {
     if (!settings.autoSummonOnClipboard() || actions.isRecentInternalClipboardWrite()) {
       return;
     }
-    if (actions.pasteClipboard(true) > 0) {
+    if (actions.stageClipboardFromWatch() > 0) {
       controller.showShelf();
     }
   });
 
   if (!parser.isSet(smokeExitOpt)) {
+    actions.syncObservedClipboardKey();
+    QObject::connect(&settings, &AppSettings::autoSummonOnClipboardChanged, &actions, [&actions, &settings]() {
+      if (settings.autoSummonOnClipboard()) {
+        actions.syncObservedClipboardKey();
+      }
+    });
     if (QClipboard *cb = QGuiApplication::clipboard()) {
       QObject::connect(cb, &QClipboard::dataChanged, &clipboardDebounce, [&clipboardDebounce, &settings, &actions]() {
         if (settings.autoSummonOnClipboard() && !actions.isRecentInternalClipboardWrite()) {

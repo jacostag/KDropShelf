@@ -36,6 +36,8 @@ public:
   Q_INVOKABLE void copyPaths();
   Q_INVOKABLE void copyItem(int index);
   Q_INVOKABLE int pasteClipboard(bool silent = false);
+  int stageClipboardFromWatch();
+  void syncObservedClipboardKey();
   bool isRecentInternalClipboardWrite() const;
   Q_INVOKABLE void refreshKdeConnectDevices();
   Q_INVOKABLE void shareViaKdeConnect(const QString &deviceId = QString());
@@ -84,6 +86,7 @@ private:
   AppSettings *m_settings = nullptr;
   LanShareServer *m_lanServer = nullptr;
   QString m_lanShareQrDataUrl;
+  QString m_lastObservedClipboardKey;
   qint64 m_lastInternalClipboardWriteMs = 0;
   bool m_busy = false;
   QVariantList m_kdeConnectDevices;

@@ -6,6 +6,10 @@
 #include "ShelfModel.h"
 
 #include <QClipboard>
+#include <QCryptographicHash>
+#include <QDBusConnection>
+#include <QDBusInterface>
+#include <QDBusReply>
 #include <QDateTime>
 #include <QDesktopServices>
 #include <QDir>
@@ -22,6 +26,56 @@
 #include <QRegularExpression>
 #include <QStandardPaths>
 #include <QVariantMap>
+
+namespace {
+
+QString clipboardSignature(const QMimeData *mime) {
+  if (!mime) {
+    return {};
+  }
+  if (mime->hasUrls() && !mime->urls().isEmpty()) {
+    QStringList parts;
+    for (const QUrl &u : mime->urls()) {
+      parts.push_back(u.toString());
+    }
+    return QStringLiteral("urls:") + parts.join(QLatin1Char('\n'));
+  }
+  if (mime->hasImage()) {
+    const QImage img = qvariant_cast<QImage>(mime->imageData());
+    if (!img.isNull()) {
+      const QByteArray bytes(reinterpret_cast<const char *>(img.constBits()),
+                             static_cast<qsizetype>(img.sizeInBytes()));
+      return QStringLiteral("img:") + QString::fromLatin1(
+        QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex()
+      );
+    }
+  }
+  if (mime->hasText()) {
+    const QString t = mime->text();
+    if (!t.trimmed().isEmpty()) {
+      return QStringLiteral("txt:") + QString::fromLatin1(
+        QCryptographicHash::hash(t.toUtf8(), QCryptographicHash::Sha256).toHex()
+      );
+    }
+  }
+  return {};
+}
+
+QString klipperCurrentText() {
+  QDBusInterface iface(
+    QStringLiteral("org.kde.klipper"),
+    QStringLiteral("/klipper"),
+    QStringLiteral("org.kde.klipper.klipper"),
+    QDBusConnection::sessionBus()
+  );
+  if (!iface.isValid()) {
+    return {};
+  }
+  const QDBusReply<QString> reply = iface.call(QStringLiteral("getClipboardContents"));
+  return reply.isValid() ? reply.value() : QString();
+}
+
+} // namespace
 
 ActionEngine::ActionEngine(ShelfModel *model, AppSettings *settings, QObject *parent)
   : QObject(parent)
@@ -197,6 +251,57 @@ void ActionEngine::createArchive(const QString &formatOverride) {
 
 void ActionEngine::markInternalClipboardWrite() {
   m_lastInternalClipboardWriteMs = QDateTime::currentMSecsSinceEpoch();
+  syncObservedClipboardKey();
+}
+
+void ActionEngine::syncObservedClipboardKey() {
+  if (QClipboard *cb = QGuiApplication::clipboard()) {
+    const QString sig = clipboardSignature(cb->mimeData());
+    if (!sig.isEmpty()) {
+      m_lastObservedClipboardKey = sig;
+      return;
+    }
+  }
+  const QString klipperText = klipperCurrentText();
+  if (!klipperText.trimmed().isEmpty()) {
+    m_lastObservedClipboardKey = QStringLiteral("txt:") + QString::fromLatin1(
+      QCryptographicHash::hash(klipperText.toUtf8(), QCryptographicHash::Sha256).toHex()
+    );
+  }
+}
+
+int ActionEngine::stageClipboardFromWatch() {
+  if (!m_model || isRecentInternalClipboardWrite()) {
+    return 0;
+  }
+
+  // First check QClipboard if it has a genuinely new payload
+  if (QClipboard *cb = QGuiApplication::clipboard()) {
+    const QMimeData *mime = cb->mimeData();
+    const QString sig = clipboardSignature(mime);
+    if (!sig.isEmpty() && sig != m_lastObservedClipboardKey) {
+      m_lastObservedClipboardKey = sig;
+      return pasteClipboard(true);
+    }
+  }
+
+  // On Wayland, unfocused background windows may not have received the new offer yet;
+  // query Klipper directly for the latest text/URL entry so we never stage stale content.
+  const QString klipperText = klipperCurrentText();
+  if (!klipperText.trimmed().isEmpty()) {
+    const QString sig = QStringLiteral("txt:") + QString::fromLatin1(
+      QCryptographicHash::hash(klipperText.toUtf8(), QCryptographicHash::Sha256).toHex()
+    );
+    if (sig != m_lastObservedClipboardKey) {
+      m_lastObservedClipboardKey = sig;
+      if (m_model->addText(klipperText)) {
+        Q_EMIT toastMessage(QStringLiteral("Pasted 1 item(s)"), false);
+        return 1;
+      }
+    }
+  }
+
+  return 0;
 }
 
 bool ActionEngine::isRecentInternalClipboardWrite() const {

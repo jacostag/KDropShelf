@@ -110,7 +110,22 @@ ShelfController::ShelfController(AppSettings *settings, ShelfModel *model, QObje
   if (m_primaryModel) {
     connect(m_primaryModel, &ShelfModel::countChanged, this, &ShelfController::totalItemCountChanged);
     connect(m_primaryModel, &ShelfModel::countChanged, this, &ShelfController::scheduleSessionSave);
+    connect(m_primaryModel, &ShelfModel::countChanged, this, [this]() {
+      if (ShelfSlot *primary = ensurePrimarySlot()) {
+        if (primary->window && primary->window->isVisible()) {
+          primary->window->update();
+          updateBlurMaskFor(primary);
+        }
+      }
+    });
     connect(m_primaryModel, &ShelfModel::dataChanged, this, &ShelfController::scheduleSessionSave);
+    connect(m_primaryModel, &ShelfModel::dataChanged, this, [this]() {
+      if (ShelfSlot *primary = ensurePrimarySlot()) {
+        if (primary->window && primary->window->isVisible()) {
+          primary->window->update();
+        }
+      }
+    });
     connect(m_primaryModel, &ShelfModel::dragFinished, this, [this](bool accepted, bool wasMove, int singleIndex) {
       if (accepted && m_primaryModel) {
         const Qt::DropAction action = wasMove ? Qt::MoveAction : Qt::CopyAction;
@@ -850,6 +865,8 @@ void ShelfController::showShelf() {
       summonAt(defaultPos.x(), defaultPos.y(), true);
     }
   } else {
+    primary->window->update();
+    updateBlurMaskFor(primary);
     primary->window->requestActivate();
   }
 }
