@@ -23,7 +23,8 @@ KDropShelf is a native KDE Plasma 6 Wayland floating drag-and-drop staging shelf
 - Ephemeral in-memory staging pad.
 - Accepts local files, directories, image files (with async thumbnails), raw dropped/pasted images (`QImage`), URLs, and plain text snippets.
 - Deduplicates identical paths/URLs/text.
-- Materializes raw images/text/URLs into `$XDG_RUNTIME_DIR/kdropshelf/<pid>/` (fallback `QStandardPaths::TempLocation`) and removes that directory on exit.
+- Plain text snippets drag out strictly as `text/plain` without creating temporary files or attaching `text/uri-list`; web URLs drag out with both `text/uri-list` and `text/plain` without creating temporary files.
+- Materializes raw clipboard images and on-demand Archive / KDE Connect exports for text/URL items into `$XDG_RUNTIME_DIR/kdropshelf/<pid>/` (fallback `QStandardPaths::TempLocation`) without altering subsequent drag-out MIME data, and removes that directory on exit.
 - Outbound Wayland `QDrag` for entire stack or single item: dims shelf opacity to `0.35` during `QDrag::exec()` and never hides/destroys the surface synchronously mid-drag.
 
 ### 2.4 Quick Actions

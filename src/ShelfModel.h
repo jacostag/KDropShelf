@@ -11,6 +11,7 @@ struct ShelfItem {
   QString name;
   QString kind; // "file", "folder", "image", "url", "text", "archive"
   QString localPath;
+  QString tempMaterializedPath;
   QString rawText;
   QUrl url;
   QString mimeType;
@@ -71,8 +72,8 @@ public:
   Q_INVOKABLE void startDragSingle(int index);
 
   QStringList materializeAllToLocalPaths();
-  QMimeData *buildMimeDataForAll();
-  QMimeData *buildMimeDataForIndex(int index);
+  QMimeData *buildMimeDataForAll() const;
+  QMimeData *buildMimeDataForIndex(int index) const;
 
   static QString formatByteSize(qint64 bytes);
 

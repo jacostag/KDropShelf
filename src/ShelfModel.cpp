@@ -351,6 +351,9 @@ void ShelfModel::removeAt(int index) {
   if (item.isTempFile && !item.localPath.isEmpty()) {
     QFile::remove(item.localPath);
   }
+  if (!item.tempMaterializedPath.isEmpty()) {
+    QFile::remove(item.tempMaterializedPath);
+  }
 
   Q_EMIT countChanged();
   Q_EMIT totalSizeBytesChanged();
@@ -366,6 +369,9 @@ void ShelfModel::clear() {
     if (item.isTempFile && !item.localPath.isEmpty()) {
       QFile::remove(item.localPath);
     }
+    if (!item.tempMaterializedPath.isEmpty()) {
+      QFile::remove(item.tempMaterializedPath);
+    }
   }
   m_items.clear();
   endResetModel();
@@ -377,6 +383,9 @@ void ShelfModel::clear() {
 QString ShelfModel::materializeItem(ShelfItem &item) {
   if (!item.localPath.isEmpty() && QFileInfo::exists(item.localPath)) {
     return item.localPath;
+  }
+  if (!item.tempMaterializedPath.isEmpty() && QFileInfo::exists(item.tempMaterializedPath)) {
+    return item.tempMaterializedPath;
   }
 
   const QString dir = ensureTempDir();
@@ -391,8 +400,7 @@ QString ShelfModel::materializeItem(ShelfItem &item) {
       ).arg(item.name, item.url.toString());
       file.write(content.toUtf8());
       file.close();
-      item.localPath = path;
-      item.isTempFile = true;
+      item.tempMaterializedPath = path;
       return path;
     }
   } else if (!item.rawText.isEmpty()) {
@@ -401,8 +409,7 @@ QString ShelfModel::materializeItem(ShelfItem &item) {
     if (file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
       file.write(item.rawText.toUtf8());
       file.close();
-      item.localPath = path;
-      item.isTempFile = true;
+      item.tempMaterializedPath = path;
       return path;
     }
   }
@@ -422,12 +429,12 @@ QStringList ShelfModel::materializeAllToLocalPaths() {
   return paths;
 }
 
-QMimeData *ShelfModel::buildMimeDataForAll() {
+QMimeData *ShelfModel::buildMimeDataForAll() const {
   auto *mime = new QMimeData();
   QList<QUrl> urls;
   QStringList textLines;
 
-  for (ShelfItem &item : m_items) {
+  for (const ShelfItem &item : m_items) {
     if (!item.localPath.isEmpty()) {
       urls.push_back(QUrl::fromLocalFile(item.localPath));
       textLines.push_back(item.localPath);
@@ -435,10 +442,6 @@ QMimeData *ShelfModel::buildMimeDataForAll() {
       urls.push_back(item.url);
       textLines.push_back(item.url.toString());
     } else if (!item.rawText.isEmpty()) {
-      const QString materialized = materializeItem(item);
-      if (!materialized.isEmpty()) {
-        urls.push_back(QUrl::fromLocalFile(materialized));
-      }
       textLines.push_back(item.rawText);
     }
   }
@@ -452,12 +455,12 @@ QMimeData *ShelfModel::buildMimeDataForAll() {
   return mime;
 }
 
-QMimeData *ShelfModel::buildMimeDataForIndex(int index) {
+QMimeData *ShelfModel::buildMimeDataForIndex(int index) const {
   if (index < 0 || index >= m_items.size()) {
     return nullptr;
   }
 
-  ShelfItem &item = m_items[index];
+  const ShelfItem &item = m_items.at(index);
   auto *mime = new QMimeData();
 
   if (!item.localPath.isEmpty()) {
@@ -468,10 +471,6 @@ QMimeData *ShelfModel::buildMimeDataForIndex(int index) {
     mime->setText(item.url.toString());
   } else if (!item.rawText.isEmpty()) {
     mime->setText(item.rawText);
-    const QString materialized = materializeItem(item);
-    if (!materialized.isEmpty()) {
-      mime->setUrls({QUrl::fromLocalFile(materialized)});
-    }
   }
   return mime;
 }

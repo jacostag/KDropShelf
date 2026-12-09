@@ -32,6 +32,31 @@ private Q_SLOTS:
     QCOMPARE(model.count(), 1);
   }
 
+  void testTextDragDoesNotCreateTempFile() {
+    QTemporaryDir workDir;
+    QVERIFY(workDir.isValid());
+    const QString stagingDir = workDir.filePath(QStringLiteral("staging"));
+
+    ShelfModel model(stagingDir);
+    QVERIFY(model.addText(QStringLiteral("First pasted snippet")));
+    QVERIFY(model.addText(QStringLiteral("Second pasted snippet")));
+
+    std::unique_ptr<QMimeData> singleMime(model.buildMimeDataForIndex(0));
+    QVERIFY(singleMime != nullptr);
+    QVERIFY(singleMime->hasText());
+    QCOMPARE(singleMime->text(), QStringLiteral("First pasted snippet"));
+    QVERIFY(!singleMime->hasUrls());
+
+    std::unique_ptr<QMimeData> allMime(model.buildMimeDataForAll());
+    QVERIFY(allMime != nullptr);
+    QVERIFY(allMime->hasText());
+    QCOMPARE(allMime->text(), QStringLiteral("First pasted snippet\nSecond pasted snippet"));
+    QVERIFY(!allMime->hasUrls());
+
+    // Dragging plain text must never create temp files or staging directory
+    QVERIFY(!QDir(stagingDir).exists());
+  }
+
   void testAddTextUrlAndImageMaterialization() {
     QTemporaryDir workDir;
     QVERIFY(workDir.isValid());
@@ -47,15 +72,31 @@ private Q_SLOTS:
       QVERIFY(model.addImage(img, QStringLiteral("shot.png")));
       QCOMPARE(model.count(), 3);
 
+      // Web URL drags with both URL and text, no temp file
+      std::unique_ptr<QMimeData> urlMime(model.buildMimeDataForIndex(1));
+      QVERIFY(urlMime->hasUrls());
+      QCOMPARE(urlMime->urls(), QList<QUrl>{QUrl(QStringLiteral("https://kde.org/plasma-desktop"))});
+      QCOMPARE(urlMime->text(), QStringLiteral("https://kde.org/plasma-desktop"));
+
+      // Archive/KDE Connect materialization still produces 3 files
       const QStringList paths = model.materializeAllToLocalPaths();
       QCOMPARE(paths.size(), 3);
       for (const QString &p : paths) {
         QVERIFY2(QFile::exists(p), qPrintable(p));
       }
 
+      // Even after materialization, dragging the text snippet sends only plain text
+      std::unique_ptr<QMimeData> textMime(model.buildMimeDataForIndex(0));
+      QVERIFY(textMime->hasText());
+      QCOMPARE(textMime->text(), QStringLiteral("Quick note snippet"));
+      QVERIFY(!textMime->hasUrls());
+
+      // Mixed drag-all includes only real files and web URLs in text/uri-list (not temp snippet)
       std::unique_ptr<QMimeData> mime(model.buildMimeDataForAll());
       QVERIFY(mime->hasUrls());
-      QCOMPARE(mime->urls().size(), 3);
+      QCOMPARE(mime->urls().size(), 2);
+      QVERIFY(mime->hasText());
+      QVERIFY(mime->text().contains(QStringLiteral("Quick note snippet")));
     }
 
     // Temp staging directory should be cleaned up on destruction
