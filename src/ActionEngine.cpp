@@ -1,0 +1,325 @@
+#include "ActionEngine.h"
+
+#include "AppSettings.h"
+#include "ShelfModel.h"
+
+#include <QClipboard>
+#include <QDateTime>
+#include <QDesktopServices>
+#include <QDir>
+#include <QFileInfo>
+#include <QGuiApplication>
+#include <QImage>
+#include <QMimeData>
+#include <QProcess>
+#include <QProcessEnvironment>
+#include <QStandardPaths>
+#include <QVariantMap>
+
+ActionEngine::ActionEngine(ShelfModel *model, AppSettings *settings, QObject *parent)
+  : QObject(parent)
+  , m_model(model)
+  , m_settings(settings)
+{
+}
+
+void ActionEngine::setBusy(bool value) {
+  if (m_busy == value) {
+    return;
+  }
+  m_busy = value;
+  Q_EMIT busyChanged();
+}
+
+QString ActionEngine::resolveOutputDir() const {
+  QString dirPath = m_settings ? m_settings->archiveOutputDir() : QString();
+  if (dirPath.startsWith(QStringLiteral("~/"))) {
+    dirPath = QDir::homePath() + dirPath.mid(1);
+  }
+  if (dirPath.isEmpty()) {
+    dirPath = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
+  }
+  if (dirPath.isEmpty()) {
+    dirPath = QDir::homePath();
+  }
+  QDir dir(dirPath);
+  if (!dir.exists()) {
+    dir.mkpath(QStringLiteral("."));
+  }
+  return dir.absolutePath();
+}
+
+QString ActionEngine::shellQuote(const QString &path) {
+  QString escaped = path;
+  escaped.replace(QLatin1Char('\''), QStringLiteral("'\\''"));
+  return QLatin1Char('\'') + escaped + QLatin1Char('\'');
+}
+
+QString ActionEngine::formatPaths(const QVector<ShelfItem> &items, const QString &format) {
+  QStringList entries;
+  entries.reserve(items.size());
+
+  for (const ShelfItem &item : items) {
+    const QString raw = !item.localPath.isEmpty()
+                          ? item.localPath
+                          : (item.url.isValid() ? item.url.toString() : item.rawText);
+    if (raw.isEmpty()) {
+      continue;
+    }
+
+    if (format == QStringLiteral("quoted")) {
+      entries.push_back(shellQuote(raw));
+    } else if (format == QStringLiteral("uri")) {
+      if (!item.localPath.isEmpty()) {
+        entries.push_back(QUrl::fromLocalFile(item.localPath).toString());
+      } else if (item.url.isValid()) {
+        entries.push_back(item.url.toString());
+      } else {
+        entries.push_back(raw);
+      }
+    } else {
+      entries.push_back(raw);
+    }
+  }
+
+  if (format == QStringLiteral("quoted")) {
+    return entries.join(QLatin1Char(' '));
+  }
+  return entries.join(QLatin1Char('\n'));
+}
+
+void ActionEngine::createArchive(const QString &formatOverride) {
+  if (!m_model || m_model->count() == 0) {
+    Q_EMIT toastMessage(QStringLiteral("Shelf is empty"), true);
+    return;
+  }
+  if (m_busy) {
+    return;
+  }
+
+  const QStringList paths = m_model->materializeAllToLocalPaths();
+  if (paths.isEmpty()) {
+    Q_EMIT toastMessage(QStringLiteral("No archivable items on shelf"), true);
+    return;
+  }
+
+  const QString format = !formatOverride.isEmpty()
+                           ? formatOverride
+                           : (m_settings ? m_settings->defaultArchiveFormat() : QStringLiteral("tar.zst"));
+  const QString outDir = resolveOutputDir();
+  const QString stamp = QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss"));
+  const QString ext = (format == QStringLiteral("zip")) ? QStringLiteral("zip") : QStringLiteral("tar.zst");
+  const QString outFile = QDir(outDir).filePath(QStringLiteral("KDropShelf-%1.%2").arg(stamp, ext));
+
+  auto *proc = new QProcess(this);
+  QString program;
+  QStringList args;
+
+  if (format == QStringLiteral("zip")) {
+    program = QStringLiteral("zip");
+    args << QStringLiteral("-r") << QStringLiteral("-j") << outFile;
+    for (const QString &p : paths) {
+      args << p;
+    }
+  } else {
+    program = QStringLiteral("tar");
+    args << QStringLiteral("--zstd") << QStringLiteral("-cf") << outFile;
+    for (const QString &p : paths) {
+      const QFileInfo fi(p);
+      args << QStringLiteral("-C") << fi.absolutePath() << fi.fileName();
+    }
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    const int level = m_settings ? m_settings->zstdCompressionLevel() : 6;
+    env.insert(QStringLiteral("ZSTD_CLEVEL"), QString::number(level));
+    proc->setProcessEnvironment(env);
+  }
+
+  setBusy(true);
+
+  connect(proc, &QProcess::finished, this,
+          [this, proc, outFile](int exitCode, QProcess::ExitStatus exitStatus) {
+            setBusy(false);
+            const QString errOut = QString::fromUtf8(proc->readAllStandardError()).trimmed();
+            proc->deleteLater();
+
+            if (exitStatus == QProcess::NormalExit && exitCode == 0 && QFileInfo::exists(outFile)) {
+              const QUrl url = QUrl::fromLocalFile(outFile);
+              if (m_model) {
+                m_model->addUrls({url});
+              }
+              Q_EMIT archiveCreated(url);
+              Q_EMIT toastMessage(
+                QStringLiteral("Archive created: %1").arg(QFileInfo(outFile).fileName()),
+                false
+              );
+            } else {
+              Q_EMIT toastMessage(
+                errOut.isEmpty() ? QStringLiteral("Archive creation failed") : errOut,
+                true
+              );
+            }
+          });
+
+  connect(proc, &QProcess::errorOccurred, this,
+          [this, proc, program](QProcess::ProcessError) {
+            setBusy(false);
+            proc->deleteLater();
+            Q_EMIT toastMessage(
+              QStringLiteral("Could not launch %1").arg(program),
+              true
+            );
+          });
+
+  proc->start(program, args);
+}
+
+void ActionEngine::copyPaths() {
+  if (!m_model || m_model->count() == 0) {
+    Q_EMIT toastMessage(QStringLiteral("Nothing to copy"), true);
+    return;
+  }
+
+  const QString format = m_settings ? m_settings->pathCopyFormat() : QStringLiteral("newline");
+  const QString formatted = formatPaths(m_model->items(), format);
+  if (formatted.isEmpty()) {
+    Q_EMIT toastMessage(QStringLiteral("No paths available"), true);
+    return;
+  }
+
+  if (QClipboard *cb = QGuiApplication::clipboard()) {
+    cb->setText(formatted);
+    Q_EMIT toastMessage(
+      QStringLiteral("Copied %1 path(s)").arg(m_model->count()),
+      false
+    );
+  }
+}
+
+int ActionEngine::pasteClipboard() {
+  if (!m_model) {
+    return 0;
+  }
+
+  QClipboard *cb = QGuiApplication::clipboard();
+  if (!cb) {
+    return 0;
+  }
+
+  const QMimeData *mime = cb->mimeData();
+  if (!mime) {
+    Q_EMIT toastMessage(QStringLiteral("Clipboard is empty"), true);
+    return 0;
+  }
+
+  int added = 0;
+  if (mime->hasUrls()) {
+    added += m_model->addUrls(mime->urls());
+  }
+  if (added == 0 && mime->hasImage()) {
+    const QImage img = qvariant_cast<QImage>(mime->imageData());
+    if (!img.isNull() && m_model->addImage(img)) {
+      added += 1;
+    }
+  }
+  if (added == 0 && mime->hasText()) {
+    if (m_model->addText(mime->text())) {
+      added += 1;
+    }
+  }
+
+  if (added > 0) {
+    Q_EMIT toastMessage(QStringLiteral("Pasted %1 item(s)").arg(added), false);
+  } else {
+    Q_EMIT toastMessage(QStringLiteral("Nothing new in clipboard"), true);
+  }
+  return added;
+}
+
+void ActionEngine::refreshKdeConnectDevices() {
+  auto *proc = new QProcess(this);
+  connect(proc, &QProcess::finished, this,
+          [this, proc](int exitCode, QProcess::ExitStatus exitStatus) {
+            QVariantList devices;
+            if (exitStatus == QProcess::NormalExit && exitCode == 0) {
+              const QString output = QString::fromUtf8(proc->readAllStandardOutput());
+              const QStringList lines = output.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+              for (const QString &line : lines) {
+                const int spaceIdx = line.indexOf(QLatin1Char(' '));
+                if (spaceIdx > 0) {
+                  QVariantMap dev;
+                  dev.insert(QStringLiteral("id"), line.left(spaceIdx).trimmed());
+                  dev.insert(QStringLiteral("name"), line.mid(spaceIdx + 1).trimmed());
+                  devices.push_back(dev);
+                }
+              }
+            }
+            proc->deleteLater();
+            m_kdeConnectDevices = devices;
+            Q_EMIT kdeConnectDevicesChanged();
+          });
+
+  connect(proc, &QProcess::errorOccurred, this, [proc](QProcess::ProcessError) {
+    proc->deleteLater();
+  });
+
+  proc->start(QStringLiteral("kdeconnect-cli"),
+              {QStringLiteral("-a"), QStringLiteral("--id-name-only")});
+}
+
+void ActionEngine::shareViaKdeConnect(const QString &deviceId) {
+  if (!m_model || m_model->count() == 0) {
+    Q_EMIT toastMessage(QStringLiteral("Shelf is empty"), true);
+    return;
+  }
+
+  QString targetId = deviceId;
+  QString targetName = deviceId;
+  if (targetId.isEmpty()) {
+    if (m_kdeConnectDevices.isEmpty()) {
+      Q_EMIT toastMessage(QStringLiteral("No reachable KDE Connect devices"), true);
+      refreshKdeConnectDevices();
+      return;
+    }
+    const QVariantMap first = m_kdeConnectDevices.first().toMap();
+    targetId = first.value(QStringLiteral("id")).toString();
+    targetName = first.value(QStringLiteral("name")).toString();
+  } else {
+    for (const QVariant &v : m_kdeConnectDevices) {
+      const QVariantMap map = v.toMap();
+      if (map.value(QStringLiteral("id")).toString() == targetId) {
+        targetName = map.value(QStringLiteral("name")).toString();
+        break;
+      }
+    }
+  }
+
+  const QStringList paths = m_model->materializeAllToLocalPaths();
+  if (paths.isEmpty()) {
+    Q_EMIT toastMessage(QStringLiteral("No shareable files on shelf"), true);
+    return;
+  }
+
+  for (const QString &path : paths) {
+    QProcess::startDetached(
+      QStringLiteral("kdeconnect-cli"),
+      {QStringLiteral("-d"), targetId, QStringLiteral("--share"), path}
+    );
+  }
+
+  Q_EMIT toastMessage(
+    QStringLiteral("Sent %1 item(s) to %2").arg(paths.size()).arg(targetName),
+    false
+  );
+}
+
+void ActionEngine::openItem(int index) {
+  if (!m_model || index < 0 || index >= m_model->count()) {
+    return;
+  }
+  const ShelfItem &item = m_model->items().at(index);
+  if (!item.localPath.isEmpty()) {
+    QDesktopServices::openUrl(QUrl::fromLocalFile(item.localPath));
+  } else if (item.url.isValid()) {
+    QDesktopServices::openUrl(item.url);
+  }
+}
