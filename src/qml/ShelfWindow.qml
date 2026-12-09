@@ -7,9 +7,12 @@ Window {
   id: shelfWindow
 
   width: 348
-  height: (editingSnippetIndex >= 0 || renamingActive || shelfWindow.actions.lanShareActive)
-    ? 348
-    : (expandedList ? Math.min(460, Math.max(220, 118 + shelfWindow.model.count * 53)) : 276)
+  height: (shelfWindow.actions.lanShareActive
+    ? 392
+    : ((editingSnippetIndex >= 0 || renamingActive)
+      ? 356
+      : (expandedList ? Math.min(460, Math.max(220, 118 + shelfWindow.model.count * 53)) : 276)))
+    + (toastText.length > 0 ? 34 : 0)
   visible: false
   color: "transparent"
   flags: Qt.FramelessWindowHint | Qt.Tool | Qt.WindowStaysOnTopHint
