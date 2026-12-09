@@ -1,0 +1,141 @@
+#pragma once
+
+#include <KSharedConfig>
+#include <QObject>
+#include <QString>
+
+class AppSettings : public QObject {
+  Q_OBJECT
+
+  // Trigger 1: KGlobalAccel
+  Q_PROPERTY(bool enableGlobalShortcut READ enableGlobalShortcut WRITE setEnableGlobalShortcut NOTIFY enableGlobalShortcutChanged)
+
+  // Trigger 2: KWin Cursor Shake
+  Q_PROPERTY(bool enableCursorShake READ enableCursorShake WRITE setEnableCursorShake NOTIFY enableCursorShakeChanged)
+  Q_PROPERTY(int shakeReversals READ shakeReversals WRITE setShakeReversals NOTIFY shakeReversalsChanged)
+  Q_PROPERTY(int shakeWindowMs READ shakeWindowMs WRITE setShakeWindowMs NOTIFY shakeWindowMsChanged)
+  Q_PROPERTY(int shakeMinDistancePx READ shakeMinDistancePx WRITE setShakeMinDistancePx NOTIFY shakeMinDistancePxChanged)
+
+  // Trigger 3: LayerShellQt Screen Edge Strip
+  Q_PROPERTY(bool enableEdgeZone READ enableEdgeZone WRITE setEnableEdgeZone NOTIFY enableEdgeZoneChanged)
+  Q_PROPERTY(QString edgeAnchor READ edgeAnchor WRITE setEdgeAnchor NOTIFY edgeAnchorChanged)
+  Q_PROPERTY(int edgeStripWidthPx READ edgeStripWidthPx WRITE setEdgeStripWidthPx NOTIFY edgeStripWidthPxChanged)
+  Q_PROPERTY(int edgeHoverDwellMs READ edgeHoverDwellMs WRITE setEdgeHoverDwellMs NOTIFY edgeHoverDwellMsChanged)
+
+  // Shelf Behavior
+  Q_PROPERTY(bool autoHideAfterDragOut READ autoHideAfterDragOut WRITE setAutoHideAfterDragOut NOTIFY autoHideAfterDragOutChanged)
+  Q_PROPERTY(bool enableBlur READ enableBlur WRITE setEnableBlur NOTIFY enableBlurChanged)
+  Q_PROPERTY(bool pinned READ pinned WRITE setPinned NOTIFY pinnedChanged)
+
+  // Actions
+  Q_PROPERTY(QString defaultArchiveFormat READ defaultArchiveFormat WRITE setDefaultArchiveFormat NOTIFY defaultArchiveFormatChanged)
+  Q_PROPERTY(QString archiveOutputDir READ archiveOutputDir WRITE setArchiveOutputDir NOTIFY archiveOutputDirChanged)
+  Q_PROPERTY(int zstdCompressionLevel READ zstdCompressionLevel WRITE setZstdCompressionLevel NOTIFY zstdCompressionLevelChanged)
+  Q_PROPERTY(QString pathCopyFormat READ pathCopyFormat WRITE setPathCopyFormat NOTIFY pathCopyFormatChanged)
+  Q_PROPERTY(QString kdeConnectMode READ kdeConnectMode WRITE setKdeConnectMode NOTIFY kdeConnectModeChanged)
+
+public:
+  explicit AppSettings(const QString &configName = QStringLiteral("kdropshelfrc"),
+                       bool syncKWinOnSave = true,
+                       QObject *parent = nullptr);
+
+  bool enableGlobalShortcut() const { return m_enableGlobalShortcut; }
+  void setEnableGlobalShortcut(bool value);
+
+  bool enableCursorShake() const { return m_enableCursorShake; }
+  void setEnableCursorShake(bool value);
+
+  int shakeReversals() const { return m_shakeReversals; }
+  void setShakeReversals(int value);
+
+  int shakeWindowMs() const { return m_shakeWindowMs; }
+  void setShakeWindowMs(int value);
+
+  int shakeMinDistancePx() const { return m_shakeMinDistancePx; }
+  void setShakeMinDistancePx(int value);
+
+  bool enableEdgeZone() const { return m_enableEdgeZone; }
+  void setEnableEdgeZone(bool value);
+
+  QString edgeAnchor() const { return m_edgeAnchor; }
+  void setEdgeAnchor(const QString &value);
+
+  int edgeStripWidthPx() const { return m_edgeStripWidthPx; }
+  void setEdgeStripWidthPx(int value);
+
+  int edgeHoverDwellMs() const { return m_edgeHoverDwellMs; }
+  void setEdgeHoverDwellMs(int value);
+
+  bool autoHideAfterDragOut() const { return m_autoHideAfterDragOut; }
+  void setAutoHideAfterDragOut(bool value);
+
+  bool enableBlur() const { return m_enableBlur; }
+  void setEnableBlur(bool value);
+
+  bool pinned() const { return m_pinned; }
+  void setPinned(bool value);
+
+  QString defaultArchiveFormat() const { return m_defaultArchiveFormat; }
+  void setDefaultArchiveFormat(const QString &value);
+
+  QString archiveOutputDir() const { return m_archiveOutputDir; }
+  void setArchiveOutputDir(const QString &value);
+
+  int zstdCompressionLevel() const { return m_zstdCompressionLevel; }
+  void setZstdCompressionLevel(int value);
+
+  QString pathCopyFormat() const { return m_pathCopyFormat; }
+  void setPathCopyFormat(const QString &value);
+
+  QString kdeConnectMode() const { return m_kdeConnectMode; }
+  void setKdeConnectMode(const QString &value);
+
+  Q_INVOKABLE void resetDefaults();
+  Q_INVOKABLE void openGlobalShortcutsKcm();
+
+Q_SIGNALS:
+  void enableGlobalShortcutChanged();
+  void enableCursorShakeChanged();
+  void shakeReversalsChanged();
+  void shakeWindowMsChanged();
+  void shakeMinDistancePxChanged();
+  void enableEdgeZoneChanged();
+  void edgeAnchorChanged();
+  void edgeStripWidthPxChanged();
+  void edgeHoverDwellMsChanged();
+  void autoHideAfterDragOutChanged();
+  void enableBlurChanged();
+  void pinnedChanged();
+  void defaultArchiveFormatChanged();
+  void archiveOutputDirChanged();
+  void zstdCompressionLevelChanged();
+  void pathCopyFormatChanged();
+  void kdeConnectModeChanged();
+  void edgeConfigChanged();
+
+private:
+  void load();
+  void save();
+  void syncKWinShakeConfig();
+
+  KSharedConfig::Ptr m_config;
+  bool m_syncKWinOnSave = true;
+
+  bool m_enableGlobalShortcut = true;
+  bool m_enableCursorShake = true;
+  int m_shakeReversals = 4;
+  int m_shakeWindowMs = 420;
+  int m_shakeMinDistancePx = 55;
+  bool m_enableEdgeZone = true;
+  QString m_edgeAnchor = QStringLiteral("right");
+  int m_edgeStripWidthPx = 10;
+  int m_edgeHoverDwellMs = 260;
+  bool m_autoHideAfterDragOut = true;
+  bool m_enableBlur = true;
+  bool m_pinned = false;
+  QString m_defaultArchiveFormat = QStringLiteral("tar.zst");
+  QString m_archiveOutputDir;
+  int m_zstdCompressionLevel = 6;
+  QString m_pathCopyFormat = QStringLiteral("newline");
+  QString m_kdeConnectMode = QStringLiteral("picker");
+};

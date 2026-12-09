@@ -1,0 +1,533 @@
+#include "ShelfModel.h"
+
+#include <QCoreApplication>
+#include <QCryptographicHash>
+#include <QDateTime>
+#include <QDir>
+#include <QDrag>
+#include <QFile>
+#include <QFileInfo>
+#include <QMimeDatabase>
+#include <QPainter>
+#include <QPixmap>
+#include <QStandardPaths>
+#include <QUuid>
+
+namespace {
+
+bool isArchiveMime(const QString &mimeType, const QString &suffix) {
+  if (mimeType.contains(QStringLiteral("zip"))
+      || mimeType.contains(QStringLiteral("tar"))
+      || mimeType.contains(QStringLiteral("zstd"))
+      || mimeType.contains(QStringLiteral("gzip"))
+      || mimeType.contains(QStringLiteral("7z"))
+      || mimeType.contains(QStringLiteral("archive"))) {
+    return true;
+  }
+  const QString lower = suffix.toLower();
+  return lower == QStringLiteral("zip") || lower == QStringLiteral("zst")
+         || lower == QStringLiteral("gz") || lower == QStringLiteral("xz")
+         || lower == QStringLiteral("tar") || lower == QStringLiteral("7z");
+}
+
+QPixmap makeDragBadgePixmap(const QString &text) {
+  QPixmap pix(180, 44);
+  pix.fill(Qt::transparent);
+  QPainter p(&pix);
+  p.setRenderHint(QPainter::Antialiasing, true);
+  p.setBrush(QColor(35, 38, 41, 230));
+  p.setPen(QPen(QColor(61, 174, 233, 220), 1.5));
+  p.drawRoundedRect(pix.rect().adjusted(2, 2, -2, -2), 10, 10);
+  p.setPen(QColor(239, 240, 241));
+  p.drawText(pix.rect().adjusted(10, 0, -10, 0), Qt::AlignCenter, text);
+  return pix;
+}
+
+} // namespace
+
+ShelfModel::ShelfModel(const QString &tempBaseDir, QObject *parent)
+  : QAbstractListModel(parent)
+{
+  if (!tempBaseDir.isEmpty()) {
+    m_tempDirPath = tempBaseDir;
+  } else {
+    QString runtimeDir = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
+    if (runtimeDir.isEmpty()) {
+      runtimeDir = QStandardPaths::writableLocation(QStandardPaths::TempLocation);
+    }
+    m_tempDirPath = QDir(runtimeDir).filePath(
+      QStringLiteral("kdropshelf/%1").arg(QCoreApplication::applicationPid())
+    );
+  }
+}
+
+ShelfModel::~ShelfModel() {
+  if (!m_tempDirPath.isEmpty()) {
+    QDir dir(m_tempDirPath);
+    if (dir.exists()) {
+      dir.removeRecursively();
+    }
+  }
+}
+
+int ShelfModel::rowCount(const QModelIndex &parent) const {
+  if (parent.isValid()) {
+    return 0;
+  }
+  return m_items.size();
+}
+
+QVariant ShelfModel::data(const QModelIndex &index, int role) const {
+  if (!index.isValid() || index.row() < 0 || index.row() >= m_items.size()) {
+    return {};
+  }
+
+  const ShelfItem &item = m_items.at(index.row());
+  switch (role) {
+    case IdRole:
+      return item.id;
+    case NameRole:
+      return item.name;
+    case KindRole:
+      return item.kind;
+    case LocalPathRole:
+      return item.localPath;
+    case RawTextRole:
+      return item.rawText;
+    case UrlRole:
+      return item.url;
+    case MimeTypeRole:
+      return item.mimeType;
+    case IconNameRole:
+      return item.iconName;
+    case SizeBytesRole:
+      return item.sizeBytes;
+    case FormattedSizeRole:
+      return formatByteSize(item.sizeBytes);
+    case HasThumbnailRole:
+      return item.hasThumbnail;
+    case ThumbnailUrlRole:
+      return item.hasThumbnail
+               ? QStringLiteral("image://shelfthumb/%1").arg(item.id)
+               : QString();
+    default:
+      return {};
+  }
+}
+
+QHash<int, QByteArray> ShelfModel::roleNames() const {
+  return {
+    {IdRole, "itemId"},
+    {NameRole, "name"},
+    {KindRole, "kind"},
+    {LocalPathRole, "localPath"},
+    {RawTextRole, "rawText"},
+    {UrlRole, "url"},
+    {MimeTypeRole, "mimeType"},
+    {IconNameRole, "iconName"},
+    {SizeBytesRole, "sizeBytes"},
+    {FormattedSizeRole, "formattedSize"},
+    {HasThumbnailRole, "hasThumbnail"},
+    {ThumbnailUrlRole, "thumbnailUrl"},
+  };
+}
+
+qint64 ShelfModel::totalSizeBytes() const {
+  qint64 total = 0;
+  for (const ShelfItem &item : m_items) {
+    total += item.sizeBytes;
+  }
+  return total;
+}
+
+QString ShelfModel::formattedTotalSize() const {
+  return formatByteSize(totalSizeBytes());
+}
+
+QString ShelfModel::localPathForId(const QString &id) const {
+  for (const ShelfItem &item : m_items) {
+    if (item.id == id) {
+      return item.localPath;
+    }
+  }
+  return {};
+}
+
+bool ShelfModel::containsKey(const QString &dedupeKey) const {
+  for (const ShelfItem &item : m_items) {
+    if (item.dedupeKey == dedupeKey) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool ShelfModel::appendItem(ShelfItem item) {
+  if (containsKey(item.dedupeKey)) {
+    return false;
+  }
+  item.id = QStringLiteral("item-%1").arg(m_nextId++);
+  const int row = m_items.size();
+  beginInsertRows(QModelIndex(), row, row);
+  m_items.push_back(std::move(item));
+  endInsertRows();
+  Q_EMIT countChanged();
+  Q_EMIT totalSizeBytesChanged();
+  return true;
+}
+
+QString ShelfModel::ensureTempDir() {
+  QDir dir(m_tempDirPath);
+  if (!dir.exists()) {
+    dir.mkpath(QStringLiteral("."));
+  }
+  return m_tempDirPath;
+}
+
+int ShelfModel::addUrls(const QList<QUrl> &urls) {
+  QMimeDatabase mimeDb;
+  int added = 0;
+
+  for (const QUrl &url : urls) {
+    if (!url.isValid()) {
+      continue;
+    }
+
+    if (url.isLocalFile()) {
+      const QString localPath = url.toLocalFile();
+      QFileInfo info(localPath);
+      if (!info.exists()) {
+        continue;
+      }
+
+      const QString canonical = info.canonicalFilePath().isEmpty()
+                                  ? info.absoluteFilePath()
+                                  : info.canonicalFilePath();
+      const QMimeType mime = mimeDb.mimeTypeForFile(info);
+
+      ShelfItem item;
+      item.name = info.fileName().isEmpty() ? canonical : info.fileName();
+      item.localPath = canonical;
+      item.url = QUrl::fromLocalFile(canonical);
+      item.mimeType = mime.name();
+      item.iconName = mime.iconName().isEmpty() ? QStringLiteral("application-octet-stream") : mime.iconName();
+      item.sizeBytes = info.isDir() ? 0 : info.size();
+      item.dedupeKey = QStringLiteral("file:%1").arg(canonical);
+
+      if (info.isDir()) {
+        item.kind = QStringLiteral("folder");
+        item.iconName = QStringLiteral("folder");
+      } else if (mime.name().startsWith(QStringLiteral("image/"))) {
+        item.kind = QStringLiteral("image");
+        item.hasThumbnail = true;
+      } else if (isArchiveMime(mime.name(), info.suffix())) {
+        item.kind = QStringLiteral("archive");
+      } else {
+        item.kind = QStringLiteral("file");
+      }
+
+      if (appendItem(std::move(item))) {
+        ++added;
+      }
+    } else {
+      const QString urlStr = url.toString();
+      ShelfItem item;
+      item.name = url.host().isEmpty() ? urlStr : QStringLiteral("%1%2").arg(url.host(), url.path());
+      if (item.name.size() > 64) {
+        item.name = item.name.left(61) + QStringLiteral("...");
+      }
+      item.kind = QStringLiteral("url");
+      item.url = url;
+      item.rawText = urlStr;
+      item.mimeType = QStringLiteral("text/uri-list");
+      item.iconName = QStringLiteral("text-html");
+      item.sizeBytes = urlStr.toUtf8().size();
+      item.dedupeKey = QStringLiteral("url:%1").arg(urlStr);
+
+      if (appendItem(std::move(item))) {
+        ++added;
+      }
+    }
+  }
+
+  return added;
+}
+
+int ShelfModel::addUriStrings(const QStringList &uris) {
+  QList<QUrl> urls;
+  urls.reserve(uris.size());
+  for (const QString &entry : uris) {
+    const QString trimmed = entry.trimmed();
+    if (trimmed.isEmpty()) {
+      continue;
+    }
+    const QUrl parsed = QUrl::fromUserInput(trimmed, QDir::currentPath(), QUrl::AssumeLocalFile);
+    if (parsed.isValid()) {
+      urls.push_back(parsed);
+    }
+  }
+  return addUrls(urls);
+}
+
+bool ShelfModel::addText(const QString &text) {
+  const QString trimmed = text.trimmed();
+  if (trimmed.isEmpty()) {
+    return false;
+  }
+
+  // If the text is a single valid web URL, store as URL item.
+  if (!trimmed.contains(QLatin1Char('\n'))
+      && (trimmed.startsWith(QStringLiteral("http://")) || trimmed.startsWith(QStringLiteral("https://")))) {
+    const QUrl url(trimmed);
+    if (url.isValid()) {
+      return addUrls({url}) > 0;
+    }
+  }
+
+  const QByteArray utf8 = text.toUtf8();
+  const QString hash = QString::fromLatin1(
+    QCryptographicHash::hash(utf8, QCryptographicHash::Sha256).toHex()
+  );
+
+  QString preview = trimmed.simplified();
+  if (preview.size() > 48) {
+    preview = preview.left(45) + QStringLiteral("...");
+  }
+
+  ShelfItem item;
+  item.name = preview;
+  item.kind = QStringLiteral("text");
+  item.rawText = text;
+  item.mimeType = QStringLiteral("text/plain");
+  item.iconName = QStringLiteral("text-plain");
+  item.sizeBytes = utf8.size();
+  item.dedupeKey = QStringLiteral("text:%1").arg(hash);
+
+  return appendItem(std::move(item));
+}
+
+bool ShelfModel::addImage(const QImage &image, const QString &suggestedName) {
+  if (image.isNull()) {
+    return false;
+  }
+
+  const QString dir = ensureTempDir();
+  const QString stamp = QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss-zzz"));
+  const QString fileName = suggestedName.isEmpty()
+                             ? QStringLiteral("image-%1.png").arg(stamp)
+                             : suggestedName;
+  const QString filePath = QDir(dir).filePath(fileName);
+
+  if (!image.save(filePath, "PNG")) {
+    return false;
+  }
+
+  QFileInfo info(filePath);
+  ShelfItem item;
+  item.name = info.fileName();
+  item.kind = QStringLiteral("image");
+  item.localPath = filePath;
+  item.url = QUrl::fromLocalFile(filePath);
+  item.mimeType = QStringLiteral("image/png");
+  item.iconName = QStringLiteral("image-png");
+  item.sizeBytes = info.size();
+  item.hasThumbnail = true;
+  item.isTempFile = true;
+  item.dedupeKey = QStringLiteral("file:%1").arg(filePath);
+
+  return appendItem(std::move(item));
+}
+
+void ShelfModel::removeAt(int index) {
+  if (index < 0 || index >= m_items.size()) {
+    return;
+  }
+
+  const ShelfItem item = m_items.at(index);
+  beginRemoveRows(QModelIndex(), index, index);
+  m_items.removeAt(index);
+  endRemoveRows();
+
+  if (item.isTempFile && !item.localPath.isEmpty()) {
+    QFile::remove(item.localPath);
+  }
+
+  Q_EMIT countChanged();
+  Q_EMIT totalSizeBytesChanged();
+}
+
+void ShelfModel::clear() {
+  if (m_items.isEmpty()) {
+    return;
+  }
+
+  beginResetModel();
+  for (const ShelfItem &item : m_items) {
+    if (item.isTempFile && !item.localPath.isEmpty()) {
+      QFile::remove(item.localPath);
+    }
+  }
+  m_items.clear();
+  endResetModel();
+
+  Q_EMIT countChanged();
+  Q_EMIT totalSizeBytesChanged();
+}
+
+QString ShelfModel::materializeItem(ShelfItem &item) {
+  if (!item.localPath.isEmpty() && QFileInfo::exists(item.localPath)) {
+    return item.localPath;
+  }
+
+  const QString dir = ensureTempDir();
+  const QString shortId = QUuid::createUuid().toString(QUuid::Id128).left(8);
+
+  if (item.kind == QStringLiteral("url") && item.url.isValid()) {
+    const QString path = QDir(dir).filePath(QStringLiteral("link-%1.desktop").arg(shortId));
+    QFile file(path);
+    if (file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+      const QString content = QStringLiteral(
+        "[Desktop Entry]\nType=Link\nName=%1\nURL=%2\n"
+      ).arg(item.name, item.url.toString());
+      file.write(content.toUtf8());
+      file.close();
+      item.localPath = path;
+      item.isTempFile = true;
+      return path;
+    }
+  } else if (!item.rawText.isEmpty()) {
+    const QString path = QDir(dir).filePath(QStringLiteral("snippet-%1.txt").arg(shortId));
+    QFile file(path);
+    if (file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+      file.write(item.rawText.toUtf8());
+      file.close();
+      item.localPath = path;
+      item.isTempFile = true;
+      return path;
+    }
+  }
+
+  return {};
+}
+
+QStringList ShelfModel::materializeAllToLocalPaths() {
+  QStringList paths;
+  paths.reserve(m_items.size());
+  for (ShelfItem &item : m_items) {
+    const QString path = materializeItem(item);
+    if (!path.isEmpty()) {
+      paths.push_back(path);
+    }
+  }
+  return paths;
+}
+
+QMimeData *ShelfModel::buildMimeDataForAll() {
+  auto *mime = new QMimeData();
+  QList<QUrl> urls;
+  QStringList textLines;
+
+  for (ShelfItem &item : m_items) {
+    if (!item.localPath.isEmpty()) {
+      urls.push_back(QUrl::fromLocalFile(item.localPath));
+      textLines.push_back(item.localPath);
+    } else if (item.url.isValid()) {
+      urls.push_back(item.url);
+      textLines.push_back(item.url.toString());
+    } else if (!item.rawText.isEmpty()) {
+      const QString materialized = materializeItem(item);
+      if (!materialized.isEmpty()) {
+        urls.push_back(QUrl::fromLocalFile(materialized));
+      }
+      textLines.push_back(item.rawText);
+    }
+  }
+
+  if (!urls.isEmpty()) {
+    mime->setUrls(urls);
+  }
+  if (!textLines.isEmpty()) {
+    mime->setText(textLines.join(QLatin1Char('\n')));
+  }
+  return mime;
+}
+
+QMimeData *ShelfModel::buildMimeDataForIndex(int index) {
+  if (index < 0 || index >= m_items.size()) {
+    return nullptr;
+  }
+
+  ShelfItem &item = m_items[index];
+  auto *mime = new QMimeData();
+
+  if (!item.localPath.isEmpty()) {
+    mime->setUrls({QUrl::fromLocalFile(item.localPath)});
+    mime->setText(item.localPath);
+  } else if (item.url.isValid()) {
+    mime->setUrls({item.url});
+    mime->setText(item.url.toString());
+  } else if (!item.rawText.isEmpty()) {
+    mime->setText(item.rawText);
+    const QString materialized = materializeItem(item);
+    if (!materialized.isEmpty()) {
+      mime->setUrls({QUrl::fromLocalFile(materialized)});
+    }
+  }
+  return mime;
+}
+
+void ShelfModel::executeDrag(QMimeData *mimeData, const QString &labelText) {
+  if (!mimeData || m_isDraggingOut) {
+    delete mimeData;
+    return;
+  }
+
+  m_isDraggingOut = true;
+  Q_EMIT isDraggingOutChanged();
+  Q_EMIT dragStarted();
+
+  auto *drag = new QDrag(this);
+  drag->setMimeData(mimeData);
+  drag->setPixmap(makeDragBadgePixmap(labelText));
+  drag->setHotSpot(QPoint(20, 22));
+
+  const Qt::DropAction result = drag->exec(Qt::CopyAction | Qt::MoveAction, Qt::CopyAction);
+
+  m_isDraggingOut = false;
+  Q_EMIT isDraggingOutChanged();
+  Q_EMIT dragFinished(result != Qt::IgnoreAction);
+}
+
+void ShelfModel::startDragAll() {
+  if (m_items.isEmpty()) {
+    return;
+  }
+  const QString label = m_items.size() == 1
+                          ? m_items.first().name
+                          : QStringLiteral("Drag %1 items").arg(m_items.size());
+  executeDrag(buildMimeDataForAll(), label);
+}
+
+void ShelfModel::startDragSingle(int index) {
+  if (index < 0 || index >= m_items.size()) {
+    return;
+  }
+  executeDrag(buildMimeDataForIndex(index), m_items.at(index).name);
+}
+
+QString ShelfModel::formatByteSize(qint64 bytes) {
+  if (bytes <= 0) {
+    return QStringLiteral("0 B");
+  }
+  constexpr double kUnit = 1024.0;
+  if (bytes < 1024) {
+    return QStringLiteral("%1 B").arg(bytes);
+  }
+  if (bytes < 1024 * 1024) {
+    return QStringLiteral("%1 KiB").arg(QString::number(bytes / kUnit, 'f', 1));
+  }
+  if (bytes < 1024LL * 1024LL * 1024LL) {
+    return QStringLiteral("%1 MiB").arg(QString::number(bytes / (kUnit * kUnit), 'f', 1));
+  }
+  return QStringLiteral("%1 GiB").arg(QString::number(bytes / (kUnit * kUnit * kUnit), 'f', 2));
+}
