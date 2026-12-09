@@ -32,7 +32,7 @@ KDropShelf is a native KDE Plasma 6 Wayland floating drag-and-drop staging shelf
 - **Copy Paths**: Copies newline-separated, POSIX shell-quoted, or `file://` URI list to `QClipboard`.
 - **Paste Clipboard**: Ingests URLs, images, or text from `QClipboard` into the shelf.
 - **KDE Connect Share**: Discovers paired reachable devices via `kdeconnect-cli -a --id-name-only` and shares staged/materialized files via `kdeconnect-cli -d <id> --share <path>` (either via device picker popover or auto-send to first device).
-- **Open Item**: Opens local file or URL in default desktop application.
+- **Open / Copy Item**: Opens local file or URL in default desktop application; activating a plain-text item (via its per-row Copy button or double-click) copies its `rawText` directly to `QClipboard` and shows a toast notification.
 
 ### 2.5 D-Bus Contract
 - Service: `org.kde.kdropshelf`

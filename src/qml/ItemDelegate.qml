@@ -112,13 +112,13 @@ Rectangle {
     }
 
     QQC2.ToolButton {
-      icon.name: "document-open"
+      icon.name: delegateRoot.kind === "text" ? "edit-copy" : "document-open"
       display: QQC2.AbstractButton.IconOnly
       flat: true
       implicitWidth: 26
       implicitHeight: 26
       QQC2.ToolTip.visible: hovered
-      QQC2.ToolTip.text: qsTr("Open")
+      QQC2.ToolTip.text: delegateRoot.kind === "text" ? qsTr("Copy text") : qsTr("Open")
       onClicked: delegateRoot.openRequested(delegateRoot.index)
     }
 

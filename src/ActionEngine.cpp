@@ -321,5 +321,10 @@ void ActionEngine::openItem(int index) {
     QDesktopServices::openUrl(QUrl::fromLocalFile(item.localPath));
   } else if (item.url.isValid()) {
     QDesktopServices::openUrl(item.url);
+  } else if (!item.rawText.isEmpty()) {
+    if (QClipboard *cb = QGuiApplication::clipboard()) {
+      cb->setText(item.rawText);
+      Q_EMIT toastMessage(QStringLiteral("Copied text to clipboard"), false);
+    }
   }
 }

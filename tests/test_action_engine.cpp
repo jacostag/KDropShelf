@@ -2,8 +2,10 @@
 #include "AppSettings.h"
 #include "ShelfModel.h"
 
+#include <QClipboard>
 #include <QFile>
 #include <QFileInfo>
+#include <QGuiApplication>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -82,6 +84,27 @@ private Q_SLOTS:
       QVERIFY(info.exists());
       QVERIFY(info.size() > 0);
       QVERIFY(info.fileName().endsWith(QStringLiteral(".zip")));
+    }
+  }
+  void testOpenTextItemCopiesToClipboard() {
+    QTemporaryDir workDir;
+    QVERIFY(workDir.isValid());
+
+    AppSettings settings(workDir.filePath(QStringLiteral("testrc")), false);
+    ShelfModel model(workDir.filePath(QStringLiteral("staging")));
+    QVERIFY(model.addText(QStringLiteral("Copy me directly")));
+
+    ActionEngine engine(&model, &settings);
+    QSignalSpy toastSpy(&engine, &ActionEngine::toastMessage);
+
+    engine.openItem(0);
+
+    QCOMPARE(toastSpy.count(), 1);
+    const QList<QVariant> args = toastSpy.takeFirst();
+    QCOMPARE(args.at(0).toString(), QStringLiteral("Copied text to clipboard"));
+    QCOMPARE(args.at(1).toBool(), false);
+    if (QClipboard *cb = QGuiApplication::clipboard()) {
+      QCOMPARE(cb->text(), QStringLiteral("Copy me directly"));
     }
   }
 };
