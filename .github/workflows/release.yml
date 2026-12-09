@@ -32,7 +32,7 @@ jobs:
           echo "tag=v${VERSION}" >> "$GITHUB_OUTPUT"
 
   arch:
-    name: Arch Linux (.pkg.tar.zst + .tar.gz)
+    name: Arch Linux & Tarballs (.pkg.tar.zst, -bin.tar.gz, .tar.gz)
     needs: meta
     runs-on: ubuntu-latest
     container:
@@ -58,13 +58,56 @@ jobs:
           cmake --build build
           ctest --test-dir build --output-on-failure
 
-      - name: Create portable binary tarball
+      - name: Create Precompiled Binary Bundle and Universal Tarball
         env:
           VERSION: ${{ needs.meta.outputs.version }}
         run: |
-          mkdir -p out stage
+          mkdir -p out stage bundle-scripts
           DESTDIR="${PWD}/stage" cmake --install build
-          tar -C stage -czf "out/kdropshelf-${VERSION}-linux-x86_64.tar.gz" usr
+
+          cat > bundle-scripts/install.sh <<'EOF'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          PREFIX="${PREFIX:-/usr/local}"
+          SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+          mkdir -p "${PREFIX}/bin" "${PREFIX}/lib/systemd/user" \
+            "${PREFIX}/share/applications" "${PREFIX}/share/kio/servicemenus" \
+            "${PREFIX}/share/kwin/scripts"
+          install -m 755 "${SCRIPT_DIR}/usr/bin/kdropshelf" "${PREFIX}/bin/kdropshelf"
+          sed "s|/usr/bin/kdropshelf|${PREFIX}/bin/kdropshelf|g" \
+            "${SCRIPT_DIR}/usr/lib/systemd/user/kdropshelf.service" \
+            > "${PREFIX}/lib/systemd/user/kdropshelf.service"
+          install -m 644 "${SCRIPT_DIR}/usr/share/applications/org.kde.kdropshelf.desktop" \
+            "${PREFIX}/share/applications/org.kde.kdropshelf.desktop"
+          install -m 644 "${SCRIPT_DIR}/usr/share/kio/servicemenus/kdropshelf-servicemenu.desktop" \
+            "${PREFIX}/share/kio/servicemenus/kdropshelf-servicemenu.desktop"
+          rm -rf "${PREFIX}/share/kwin/scripts/kdropshelf-shake"
+          cp -a "${SCRIPT_DIR}/usr/share/kwin/scripts/kdropshelf-shake" \
+            "${PREFIX}/share/kwin/scripts/kdropshelf-shake"
+          echo "Installed KDropShelf to ${PREFIX}"
+          EOF
+          chmod +x bundle-scripts/install.sh
+
+          cat > bundle-scripts/uninstall.sh <<'EOF'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          PREFIX="${PREFIX:-/usr/local}"
+          rm -f "${PREFIX}/bin/kdropshelf" \
+            "${PREFIX}/lib/systemd/user/kdropshelf.service" \
+            "${PREFIX}/share/applications/org.kde.kdropshelf.desktop" \
+            "${PREFIX}/share/kio/servicemenus/kdropshelf-servicemenu.desktop"
+          rm -rf "${PREFIX}/share/kwin/scripts/kdropshelf-shake"
+          echo "Uninstalled KDropShelf from ${PREFIX}"
+          EOF
+          chmod +x bundle-scripts/uninstall.sh
+
+          for bundle_name in "kdropshelf-${VERSION}-linux-x86_64-bin" "kdropshelf-${VERSION}-linux-x86_64"; do
+            bundle_dir="${PWD}/bundle/${bundle_name}"
+            mkdir -p "${bundle_dir}"
+            cp -a "${PWD}/stage/usr" "${bundle_dir}/"
+            cp -a bundle-scripts/install.sh bundle-scripts/uninstall.sh "${bundle_dir}/"
+            tar -C "${PWD}/bundle" -czf "out/${bundle_name}.tar.gz" "${bundle_name}"
+          done
 
       - name: Build Arch .pkg.tar.zst
         run: |
@@ -72,12 +115,13 @@ jobs:
           cp -r "${PWD}" /home/builder/repo
           chown -R builder:builder /home/builder/repo
           su - builder -c "cd /home/builder/repo/packaging && makepkg -f --noconfirm"
-          cp /home/builder/repo/packaging/kdropshelf-*.pkg.tar.zst out/
+          cp /home/builder/repo/packaging/kdropshelf-[0-9]*.pkg.tar.zst out/
 
       - uses: actions/upload-artifact@v7
         with:
           name: pkg-arch
           path: out/*
+          if-no-files-found: error
 
   arch-bin:
     name: Arch Linux (-bin .pkg.tar.zst)
@@ -98,7 +142,7 @@ jobs:
           pacman -Syu --noconfirm --needed pacman-contrib binutils fakeroot
           useradd -m builder
           mkdir -p /home/builder/pkgbin out
-          cp "artifacts/kdropshelf-${VERSION}-linux-x86_64.tar.gz" /home/builder/pkgbin/
+          cp "artifacts/kdropshelf-${VERSION}-linux-x86_64-bin.tar.gz" /home/builder/pkgbin/
           cat > /home/builder/pkgbin/PKGBUILD <<EOF
           pkgname=kdropshelf-bin
           pkgver=${VERSION}
@@ -112,10 +156,10 @@ jobs:
           options=('!debug')
           depends=('qt6-base' 'qt6-declarative' 'layer-shell-qt' 'kglobalaccel' 'ki18n' 'kcoreaddons' 'kconfig' 'kwindowsystem' 'kstatusnotifieritem' 'kirigami')
           optdepends=('kdeconnect: share staged shelf items to paired devices' 'tar: create .tar.zst archives' 'zstd: Zstandard compression' 'zip: create .zip archives')
-          source=("kdropshelf-${VERSION}-linux-x86_64.tar.gz")
+          source=("kdropshelf-${VERSION}-linux-x86_64-bin.tar.gz")
           sha256sums=('SKIP')
           package() {
-            cp -a "\${srcdir}/usr" "\${pkgdir}/"
+            cp -a "\${srcdir}/kdropshelf-${VERSION}-linux-x86_64-bin/usr" "\${pkgdir}/"
           }
           EOF
           chown -R builder:builder /home/builder/pkgbin
@@ -126,6 +170,7 @@ jobs:
         with:
           name: pkg-arch-bin
           path: out/*
+          if-no-files-found: error
 
   fedora:
     name: Fedora RPM (.rpm)
@@ -191,6 +236,7 @@ jobs:
         with:
           name: pkg-fedora
           path: out/*
+          if-no-files-found: error
 
   debian:
     name: Debian Trixie DEB (.deb)
@@ -221,7 +267,7 @@ jobs:
           cmake --build build
           ctest --test-dir build --output-on-failure
 
-      - name: Build DEB package
+      - name: Build Debian Trixie DEB package
         env:
           VERSION: ${{ needs.meta.outputs.version }}
         run: |
@@ -239,26 +285,83 @@ jobs:
            Native KDE Plasma 6 Wayland floating staging shelf with KGlobalAccel,
            KWin 6 cursor shake, LayerShellQt screen-edge strip, and KDE Connect sharing.
           EOF
-          dpkg-deb --build --root-owner-group pkgdeb "out/kdropshelf_${VERSION}-1_amd64.deb"
+          dpkg-deb --build --root-owner-group pkgdeb "out/kdropshelf-${VERSION}-debian-trixie-amd64.deb"
 
       - uses: actions/upload-artifact@v7
         with:
           name: pkg-debian
           path: out/*
+          if-no-files-found: error
+
+  ubuntu:
+    name: Ubuntu 25.04 DEB (.deb)
+    needs: meta
+    runs-on: ubuntu-latest
+    container:
+      image: ubuntu:25.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install build dependencies
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build extra-cmake-modules \
+            qt6-base-dev qt6-declarative-dev \
+            liblayershellqtinterface-dev libkf6globalaccel-dev \
+            libkf6i18n-dev libkf6coreaddons-dev libkf6config-dev \
+            libkf6windowsystem-dev libkf6statusnotifieritem-dev \
+            libkirigami-dev dpkg-dev tar zstd zip
+
+      - name: Configure, build, and test
+        run: |
+          cmake -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/usr \
+            -DBUILD_TESTING=ON
+          cmake --build build
+          ctest --test-dir build --output-on-failure
+
+      - name: Build Ubuntu 25.04 DEB package
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          mkdir -p out pkgdeb/DEBIAN
+          DESTDIR="${PWD}/pkgdeb" cmake --install build
+          cat > pkgdeb/DEBIAN/control <<EOF
+          Package: kdropshelf
+          Version: ${VERSION}-1
+          Section: kde
+          Priority: optional
+          Architecture: amd64
+          Maintainer: jacostag <5092159+jacostag@users.noreply.github.com>
+          Depends: libqt6core6t64 | libqt6core6, libqt6gui6, libqt6widgets6, libqt6qml6, libqt6quick6, libqt6dbus6, liblayershellqtinterface6, libkf6globalaccel6, libkf6i18n6, libkf6coreaddons6, libkf6configcore6, libkf6windowsystem6, libkf6statusnotifieritem6, qml6-module-org-kde-kirigami
+          Description: Dropover-style floating drag-and-drop shelf for KDE Plasma 6 Wayland
+           Native KDE Plasma 6 Wayland floating staging shelf with KGlobalAccel,
+           KWin 6 cursor shake, LayerShellQt screen-edge strip, and KDE Connect sharing.
+          EOF
+          dpkg-deb --build --root-owner-group pkgdeb "out/kdropshelf-${VERSION}-ubuntu-25.04-amd64.deb"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pkg-ubuntu
+          path: out/*
+          if-no-files-found: error
 
   release:
     name: Publish GitHub Release
-    needs: [meta, arch, arch-bin, fedora, debian]
+    needs: [meta, arch, arch-bin, fedora, debian, ubuntu]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v7
+
       - uses: actions/download-artifact@v8
         with:
-          path: downloaded
+          path: release-packages
+          merge-multiple: true
 
-      - name: Gather release assets and checksums
+      - name: Generate checksums
         run: |
-          mkdir -p release-packages
-          find downloaded -type f -exec cp {} release-packages/ \;
           (cd release-packages && sha256sum * > SHA256SUMS.txt)
           ls -lh release-packages
 
@@ -269,6 +372,36 @@ jobs:
           TAG: ${{ needs.meta.outputs.tag }}
           VERSION: ${{ needs.meta.outputs.version }}
         run: |
+          set -euo pipefail
+          CHANGELOG_SECTION=""
+          if [ -f CHANGELOG.md ]; then
+            CHANGELOG_SECTION=$(awk -v ver="${TAG}" '
+              $0 ~ "^## \\[" ver "\\]" { found=1; next }
+              found && /^## \[/ { exit }
+              found { print }
+            ' CHANGELOG.md)
+          fi
+
+          {
+            echo "Precompiled Linux release packages for **KDropShelf ${TAG}** (KDE Plasma 6 Wayland Floating Staging Shelf)."
+            if [ -n "${CHANGELOG_SECTION}" ]; then
+              echo ""
+              echo "### What's Changed"
+              echo "${CHANGELOG_SECTION}"
+            fi
+            cat <<EOF
+
+          ### Included Precompiled Packages (No Build Required)
+          - **Precompiled Binary Bundle**: \`kdropshelf-${VERSION}-linux-x86_64-bin.tar.gz\`
+          - **Universal Tarball**: \`kdropshelf-${VERSION}-linux-x86_64.tar.gz\`
+          - **Arch Linux (\`kdropshelf\` & \`kdropshelf-bin\`)**: \`*.pkg.tar.zst\`
+          - **Fedora**: \`*.rpm\`
+          - **Debian Trixie**: \`kdropshelf-${VERSION}-debian-trixie-amd64.deb\`
+          - **Ubuntu 25.04**: \`kdropshelf-${VERSION}-ubuntu-25.04-amd64.deb\`
+          - **Checksums**: \`SHA256SUMS.txt\`
+          EOF
+          } > release-notes.md
+
           if gh release view "${TAG}" >/dev/null 2>&1; then
             EXISTING=$(gh release view "${TAG}" --json assets --jq '.assets[].name')
             for asset in ${EXISTING}; do
@@ -277,11 +410,14 @@ jobs:
               fi
             done
             gh release upload "${TAG}" release-packages/* --clobber
-            gh release edit "${TAG}" --latest --title "KDropShelf ${TAG}"
+            gh release edit "${TAG}" \
+              --title "KDropShelf ${TAG}" \
+              --notes-file release-notes.md \
+              --latest
           else
             gh release create "${TAG}" release-packages/* \
               --target "${GITHUB_SHA}" \
               --title "KDropShelf ${TAG}" \
-              --notes "Native KDE Plasma 6 Wayland Dropover-style floating shelf (${TAG}). Includes Arch Linux (.pkg.tar.zst and -bin), Fedora (.rpm), Debian Trixie (.deb), portable tarball, and SHA256SUMS.txt." \
+              --notes-file release-notes.md \
               --latest
           fi
