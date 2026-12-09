@@ -1,10 +1,10 @@
-# Maintainer: KDropShelf Contributors
+# Maintainer: jacostag <5092159+jacostag@users.noreply.github.com>
 pkgname=kdropshelf
 pkgver=0.1.0
 pkgrel=1
 pkgdesc="Dropover-style floating drag-and-drop shelf for KDE Plasma 6 Wayland"
 arch=('x86_64' 'aarch64')
-url="https://github.com/kdropshelf/kdropshelf"
+url="https://github.com/jacostag/KDropShelf"
 license=('GPL-3.0-or-later')
 depends=(
   'qt6-base'

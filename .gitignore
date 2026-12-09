@@ -16,3 +16,9 @@ packaging/*.pkg.tar.*
 packaging/*.tar.gz
 *.swp
 *~
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.secret
