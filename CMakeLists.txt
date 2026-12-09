@@ -22,6 +22,7 @@ find_package(Qt6 6.7 REQUIRED COMPONENTS
   Quick
   QuickControls2
   DBus
+  Network
 )
 
 find_package(KF6 6.0 REQUIRED COMPONENTS
@@ -44,6 +45,10 @@ add_library(kdropshelf_core STATIC
   src/ShelfModel.cpp
   src/ThumbnailImageProvider.h
   src/ThumbnailImageProvider.cpp
+  src/QrCode.h
+  src/QrCode.cpp
+  src/LanShareServer.h
+  src/LanShareServer.cpp
   src/ActionEngine.h
   src/ActionEngine.cpp
   src/ShelfController.h
@@ -66,6 +71,7 @@ target_link_libraries(kdropshelf_core PUBLIC
   Qt6::Quick
   Qt6::QuickControls2
   Qt6::DBus
+  Qt6::Network
   KF6::CoreAddons
   KF6::I18n
   KF6::GlobalAccel

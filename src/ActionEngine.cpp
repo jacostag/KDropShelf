@@ -1,6 +1,8 @@
 #include "ActionEngine.h"
 
 #include "AppSettings.h"
+#include "LanShareServer.h"
+#include "QrCode.h"
 #include "ShelfModel.h"
 
 #include <QClipboard>
@@ -17,6 +19,7 @@
 #include <QPainter>
 #include <QProcess>
 #include <QProcessEnvironment>
+#include <QRegularExpression>
 #include <QStandardPaths>
 #include <QVariantMap>
 
@@ -24,7 +27,22 @@ ActionEngine::ActionEngine(ShelfModel *model, AppSettings *settings, QObject *pa
   : QObject(parent)
   , m_model(model)
   , m_settings(settings)
+  , m_lanServer(new LanShareServer(this))
 {
+  connect(m_lanServer, &LanShareServer::activeChanged, this, &ActionEngine::lanShareChanged);
+  if (m_model) {
+    connect(m_model, &ShelfModel::countChanged, this, [this]() {
+      if (m_model && m_model->count() == 0 && lanShareActive()) {
+        stopLanShare();
+      }
+    });
+  }
+}
+
+ActionEngine::~ActionEngine() {
+  if (m_lanServer) {
+    m_lanServer->stop();
+  }
 }
 
 void ActionEngine::setBusy(bool value) {
@@ -533,4 +551,252 @@ int ActionEngine::processImages(const QString &operation, int targetIndex) {
     );
   }
   return processed;
+}
+
+QString ActionEngine::computeRenamedFileName(const QString &originalFileName,
+                                             const QString &prefix,
+                                             const QString &suffix,
+                                             bool sequential,
+                                             int seqIndex,
+                                             int seqWidth,
+                                             bool normalize) {
+  const QFileInfo fi(originalFileName);
+  QString base = fi.completeBaseName();
+  QString ext = fi.suffix();
+
+  if (normalize) {
+    base = base.toLower();
+    base.replace(QRegularExpression(QStringLiteral("[^a-z0-9._-]+")), QStringLiteral("-"));
+    base.replace(QRegularExpression(QStringLiteral("-{2,}")), QStringLiteral("-"));
+    base.remove(QRegularExpression(QStringLiteral("^-+|-+$")));
+    ext = ext.toLower();
+  }
+
+  QString cleanPrefix = prefix.trimmed();
+  QString cleanSuffix = suffix.trimmed();
+  cleanPrefix.remove(QLatin1Char('/'));
+  cleanSuffix.remove(QLatin1Char('/'));
+
+  QString outBase;
+  if (sequential) {
+    const QString num = QString::number(seqIndex).rightJustified(seqWidth, QLatin1Char('0'));
+    if (!cleanPrefix.isEmpty()) {
+      outBase = cleanPrefix + QLatin1Char('-') + num + cleanSuffix;
+    } else {
+      outBase = (base.isEmpty() ? QStringLiteral("item") : base) + QLatin1Char('-') + num + cleanSuffix;
+    }
+  } else {
+    outBase = cleanPrefix + (base.isEmpty() ? QStringLiteral("item") : base) + cleanSuffix;
+  }
+
+  if (outBase.isEmpty()) {
+    outBase = QStringLiteral("item");
+  }
+  return ext.isEmpty() ? outBase : (outBase + QLatin1Char('.') + ext);
+}
+
+QString ActionEngine::previewBatchRename(const QString &prefix,
+                                         const QString &suffix,
+                                         bool sequential,
+                                         bool normalize) const {
+  if (!m_model || m_model->count() == 0) {
+    return {};
+  }
+  const int width = m_model->count() >= 100 ? 3 : 2;
+  for (const ShelfItem &item : m_model->items()) {
+    if (!item.localPath.isEmpty()) {
+      const QString orig = QFileInfo(item.localPath).fileName();
+      return QStringLiteral("%1 → %2").arg(
+        orig,
+        computeRenamedFileName(orig, prefix, suffix, sequential, 1, width, normalize)
+      );
+    }
+  }
+  return QStringLiteral("No local files to rename");
+}
+
+int ActionEngine::batchRename(const QString &prefix,
+                              const QString &suffix,
+                              bool sequential,
+                              bool normalize) {
+  if (!m_model || m_model->count() == 0) {
+    Q_EMIT toastMessage(QStringLiteral("Shelf is empty"), true);
+    return 0;
+  }
+
+  QVector<int> fileIndices;
+  for (int i = 0; i < m_model->count(); ++i) {
+    const ShelfItem &item = m_model->items().at(i);
+    if (!item.localPath.isEmpty() && QFileInfo(item.localPath).isFile()) {
+      fileIndices.push_back(i);
+    }
+  }
+  if (fileIndices.isEmpty()) {
+    Q_EMIT toastMessage(QStringLiteral("No files to rename"), true);
+    return 0;
+  }
+
+  const QString tempDir = m_model->ensureTempDirPath();
+  const int width = fileIndices.size() >= 100 ? 3 : 2;
+  int renamed = 0;
+
+  for (int pos = 0; pos < fileIndices.size(); ++pos) {
+    const int idx = fileIndices.at(pos);
+    const ShelfItem &item = m_model->items().at(idx);
+    const QFileInfo srcInfo(item.localPath);
+    const QString targetName = computeRenamedFileName(
+      srcInfo.fileName(), prefix, suffix, sequential, pos + 1, width, normalize
+    );
+
+    QString outPath = QDir(tempDir).filePath(targetName);
+    if (outPath == item.localPath) {
+      continue;
+    }
+    int collision = 1;
+    while (QFileInfo::exists(outPath)) {
+      const QFileInfo tf(targetName);
+      const QString disambig = tf.suffix().isEmpty()
+                                 ? QStringLiteral("%1-%2").arg(tf.completeBaseName()).arg(collision++)
+                                 : QStringLiteral("%1-%2.%3").arg(tf.completeBaseName()).arg(collision++).arg(tf.suffix());
+      outPath = QDir(tempDir).filePath(disambig);
+    }
+
+    if (QFile::copy(item.localPath, outPath) && m_model->replaceItemWithTempFile(idx, outPath)) {
+      ++renamed;
+    }
+  }
+
+  if (renamed > 0) {
+    Q_EMIT toastMessage(QStringLiteral("Renamed %1 file(s)").arg(renamed), false);
+  } else {
+    Q_EMIT toastMessage(QStringLiteral("No filenames changed"), false);
+  }
+  return renamed;
+}
+
+bool ActionEngine::lanShareActive() const {
+  return m_lanServer && m_lanServer->isActive();
+}
+
+QString ActionEngine::lanShareUrl() const {
+  return m_lanServer ? m_lanServer->shareUrl() : QString();
+}
+
+quint16 ActionEngine::lanSharePort() const {
+  return m_lanServer ? m_lanServer->serverPort() : 0;
+}
+
+QString ActionEngine::lanShareToken() const {
+  return m_lanServer ? m_lanServer->token() : QString();
+}
+
+bool ActionEngine::startLanShare() {
+  if (!m_model || m_model->count() == 0) {
+    Q_EMIT toastMessage(QStringLiteral("Shelf is empty"), true);
+    return false;
+  }
+
+  const QStringList paths = m_model->materializeAllToLocalPaths();
+  if (paths.isEmpty() || !m_lanServer->start(paths)) {
+    Q_EMIT toastMessage(QStringLiteral("Could not start LAN share server"), true);
+    return false;
+  }
+
+  m_lanShareQrDataUrl = QrCode::renderToDataUrl(m_lanServer->shareUrl(), 6, 4);
+  Q_EMIT lanShareChanged();
+  Q_EMIT toastMessage(QStringLiteral("LAN share started"), false);
+  return true;
+}
+
+void ActionEngine::stopLanShare() {
+  m_lanShareQrDataUrl.clear();
+  if (m_lanServer) {
+    m_lanServer->stop();
+  }
+  Q_EMIT lanShareChanged();
+}
+
+void ActionEngine::copyLanShareUrl() {
+  const QString url = lanShareUrl();
+  if (url.isEmpty()) {
+    return;
+  }
+  if (QClipboard *cb = QGuiApplication::clipboard()) {
+    cb->setText(url);
+    Q_EMIT toastMessage(QStringLiteral("Copied LAN share URL"), false);
+  }
+}
+
+void ActionEngine::runCustomAction() {
+  if (!m_model || m_model->count() == 0) {
+    Q_EMIT toastMessage(QStringLiteral("Shelf is empty"), true);
+    return;
+  }
+  if (m_busy) {
+    return;
+  }
+
+  const QString cmdTemplate = m_settings ? m_settings->customActionCommand().trimmed() : QString();
+  if (cmdTemplate.isEmpty()) {
+    Q_EMIT toastMessage(QStringLiteral("Configure a Custom Action command in Settings first"), true);
+    return;
+  }
+
+  const QStringList paths = m_model->materializeAllToLocalPaths();
+  if (paths.isEmpty()) {
+    Q_EMIT toastMessage(QStringLiteral("No files available for custom action"), true);
+    return;
+  }
+
+  QStringList quotedPaths;
+  quotedPaths.reserve(paths.size());
+  for (const QString &p : paths) {
+    quotedPaths.push_back(shellQuote(p));
+  }
+
+  QString expanded = cmdTemplate;
+  expanded.replace(QStringLiteral("%F"), quotedPaths.join(QLatin1Char(' ')));
+  expanded.replace(QStringLiteral("%f"), quotedPaths.first());
+
+  auto *proc = new QProcess(this);
+  setBusy(true);
+
+  const QString actionLabel = m_settings ? m_settings->customActionName() : QStringLiteral("Custom Action");
+  connect(proc, &QProcess::finished, this,
+          [this, proc, actionLabel](int exitCode, QProcess::ExitStatus exitStatus) {
+            setBusy(false);
+            const QString out = QString::fromUtf8(proc->readAllStandardOutput()).trimmed();
+            const QString err = QString::fromUtf8(proc->readAllStandardError()).trimmed();
+            proc->deleteLater();
+
+            const bool ok = (exitStatus == QProcess::NormalExit && exitCode == 0);
+            if (ok) {
+              if (out.startsWith(QStringLiteral("http://")) || out.startsWith(QStringLiteral("https://"))) {
+                if (QClipboard *cb = QGuiApplication::clipboard()) {
+                  cb->setText(out);
+                }
+                Q_EMIT toastMessage(QStringLiteral("%1: URL copied to clipboard").arg(actionLabel), false);
+              } else {
+                Q_EMIT toastMessage(
+                  out.isEmpty() ? QStringLiteral("%1 completed").arg(actionLabel) : out.left(80),
+                  false
+                );
+              }
+            } else {
+              Q_EMIT toastMessage(
+                err.isEmpty() ? QStringLiteral("%1 failed (exit %2)").arg(actionLabel).arg(exitCode) : err.left(80),
+                true
+              );
+            }
+            Q_EMIT customActionFinished(ok, ok ? out : err);
+          });
+
+  connect(proc, &QProcess::errorOccurred, this, [this, proc, actionLabel](QProcess::ProcessError) {
+    setBusy(false);
+    proc->deleteLater();
+    Q_EMIT toastMessage(QStringLiteral("Failed to launch %1").arg(actionLabel), true);
+    Q_EMIT customActionFinished(false, QString());
+  });
+
+  proc->start(QStringLiteral("/bin/sh"), {QStringLiteral("-c"), expanded});
 }

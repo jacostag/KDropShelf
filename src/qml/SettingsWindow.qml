@@ -248,6 +248,22 @@ Kirigami.ApplicationWindow {
         currentIndex: Math.max(0, indexOfValue(appSettings.kdeConnectMode))
         onActivated: appSettings.kdeConnectMode = currentValue
       }
+
+      QQC2.TextField {
+        Kirigami.FormData.label: qsTr("Custom action label:")
+        Layout.fillWidth: true
+        text: appSettings.customActionName
+        placeholderText: qsTr("e.g. Upload to 0x0.st")
+        onEditingFinished: appSettings.customActionName = text
+      }
+
+      QQC2.TextField {
+        Kirigami.FormData.label: qsTr("Custom action command:")
+        Layout.fillWidth: true
+        text: appSettings.customActionCommand
+        placeholderText: qsTr("e.g. curl -sF 'file=@%f' https://0x0.st  (%F = all paths)")
+        onEditingFinished: appSettings.customActionCommand = text
+      }
     }
   }
 }

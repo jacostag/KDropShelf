@@ -7,8 +7,8 @@ Window {
   id: shelfWindow
 
   width: 348
-  height: editingSnippetIndex >= 0
-    ? 336
+  height: (editingSnippetIndex >= 0 || renamingActive || shelfWindow.actions.lanShareActive)
+    ? 348
     : (expandedList ? Math.min(460, Math.max(220, 118 + shelfWindow.model.count * 53)) : 276)
   visible: false
   color: "transparent"
@@ -25,6 +25,8 @@ Window {
   readonly property bool moveMode: appSettings.defaultDragAction === "move"
   property bool editingTitle: false
   property int editingSnippetIndex: -1
+  property bool renamingActive: false
+  readonly property bool overlayActive: editingSnippetIndex >= 0 || renamingActive || shelfWindow.actions.lanShareActive
   property bool expandedList: false
   property string toastText: ""
   property bool toastIsError: false
@@ -89,6 +91,29 @@ Window {
       text: qsTr("Refresh devices")
       icon.name: "view-refresh"
       onTriggered: shelfWindow.actions.refreshKdeConnectDevices()
+    }
+
+    QQC2.MenuSeparator {}
+
+    QQC2.MenuItem {
+      text: shelfWindow.actions.lanShareActive ? qsTr("Stop LAN Share") : qsTr("Temporary LAN Share (QR Code)")
+      icon.name: "network-wireless"
+      onTriggered: {
+        if (shelfWindow.actions.lanShareActive) {
+          shelfWindow.actions.stopLanShare()
+        } else {
+          shelfWindow.editingSnippetIndex = -1
+          shelfWindow.renamingActive = false
+          shelfWindow.actions.startLanShare()
+        }
+      }
+    }
+
+    QQC2.MenuItem {
+      visible: appSettings.customActionCommand.length > 0
+      text: appSettings.customActionName
+      icon.name: "utilities-terminal"
+      onTriggered: shelfWindow.actions.runCustomAction()
     }
   }
 
@@ -329,7 +354,7 @@ Window {
         // Empty State
         Rectangle {
           anchors.fill: parent
-          visible: shelfWindow.model.count === 0 && shelfWindow.editingSnippetIndex < 0
+          visible: shelfWindow.model.count === 0 && !shelfWindow.overlayActive
           radius: 10
           color: dropArea.containsDrag
             ? Qt.rgba(Kirigami.Theme.highlightColor.r, Kirigami.Theme.highlightColor.g, Kirigami.Theme.highlightColor.b, 0.16)
@@ -393,7 +418,7 @@ Window {
         Rectangle {
           id: deckCard
           anchors.fill: parent
-          visible: shelfWindow.model.count > 0 && !shelfWindow.expandedList && shelfWindow.editingSnippetIndex < 0
+          visible: shelfWindow.model.count > 0 && !shelfWindow.expandedList && !shelfWindow.overlayActive
           radius: 10
           color: deckMouse.containsMouse
             ? Qt.rgba(Kirigami.Theme.highlightColor.r, Kirigami.Theme.highlightColor.g, Kirigami.Theme.highlightColor.b, 0.12)
@@ -505,7 +530,7 @@ Window {
         // Expandable Item List View
         QQC2.ScrollView {
           anchors.fill: parent
-          visible: shelfWindow.model.count > 0 && shelfWindow.expandedList && shelfWindow.editingSnippetIndex < 0
+          visible: shelfWindow.model.count > 0 && shelfWindow.expandedList && !shelfWindow.overlayActive
           clip: true
 
           ListView {
@@ -616,6 +641,173 @@ Window {
             }
           }
         }
+
+        // Inline Batch Rename Panel
+        Rectangle {
+          anchors.fill: parent
+          visible: shelfWindow.renamingActive && !shelfWindow.actions.lanShareActive
+          radius: 10
+          color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.05)
+          border.width: 1
+          border.color: shelfWindow.borderColor
+
+          ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 10
+            spacing: 6
+
+            QQC2.Label {
+              text: qsTr("Batch Rename (Non-Destructive)")
+              font.weight: Font.DemiBold
+              font.pixelSize: 12
+              color: Kirigami.Theme.textColor
+            }
+
+            RowLayout {
+              Layout.fillWidth: true
+              spacing: 6
+
+              QQC2.TextField {
+                id: renamePrefixField
+                Layout.fillWidth: true
+                placeholderText: qsTr("Prefix (e.g. photo)")
+                font.pixelSize: 11
+              }
+
+              QQC2.TextField {
+                id: renameSuffixField
+                Layout.fillWidth: true
+                placeholderText: qsTr("Suffix (optional)")
+                font.pixelSize: 11
+              }
+            }
+
+            RowLayout {
+              Layout.fillWidth: true
+              spacing: 10
+
+              QQC2.CheckBox {
+                id: renameSeqCheck
+                text: qsTr("Sequential (01, 02...)")
+                checked: true
+                font.pixelSize: 11
+              }
+
+              QQC2.CheckBox {
+                id: renameNormCheck
+                text: qsTr("Normalize")
+                checked: true
+                font.pixelSize: 11
+              }
+            }
+
+            QQC2.Label {
+              Layout.fillWidth: true
+              text: shelfWindow.actions.previewBatchRename(
+                renamePrefixField.text,
+                renameSuffixField.text,
+                renameSeqCheck.checked,
+                renameNormCheck.checked
+              )
+              font.pixelSize: 10
+              elide: Text.ElideMiddle
+              color: Kirigami.Theme.disabledTextColor
+            }
+
+            Item { Layout.fillHeight: true }
+
+            RowLayout {
+              Layout.fillWidth: true
+              spacing: 6
+
+              QQC2.Button {
+                text: qsTr("Apply Rename")
+                icon.name: "dialog-ok-apply"
+                onClicked: {
+                  shelfWindow.actions.batchRename(
+                    renamePrefixField.text,
+                    renameSuffixField.text,
+                    renameSeqCheck.checked,
+                    renameNormCheck.checked
+                  )
+                  shelfWindow.renamingActive = false
+                }
+              }
+
+              Item { Layout.fillWidth: true }
+
+              QQC2.ToolButton {
+                icon.name: "dialog-cancel"
+                display: QQC2.AbstractButton.IconOnly
+                QQC2.ToolTip.visible: hovered
+                QQC2.ToolTip.text: qsTr("Cancel")
+                onClicked: shelfWindow.renamingActive = false
+              }
+            }
+          }
+        }
+
+        // Inline Temporary LAN Share (QR Code) Panel
+        Rectangle {
+          anchors.fill: parent
+          visible: shelfWindow.actions.lanShareActive
+          radius: 10
+          color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.05)
+          border.width: 1
+          border.color: Kirigami.Theme.highlightColor
+
+          ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 10
+            spacing: 6
+
+            QQC2.Label {
+              Layout.alignment: Qt.AlignHCenter
+              text: qsTr("Scan QR on Wi-Fi to Download")
+              font.weight: Font.DemiBold
+              font.pixelSize: 12
+              color: Kirigami.Theme.textColor
+            }
+
+            Image {
+              Layout.alignment: Qt.AlignHCenter
+              Layout.preferredWidth: 146
+              Layout.preferredHeight: 146
+              source: shelfWindow.actions.lanShareQrDataUrl
+              fillMode: Image.PreserveAspectFit
+              smooth: false
+              cache: false
+            }
+
+            QQC2.Label {
+              Layout.fillWidth: true
+              horizontalAlignment: Text.AlignHCenter
+              text: shelfWindow.actions.lanShareUrl
+              font.pixelSize: 10
+              elide: Text.ElideMiddle
+              color: Kirigami.Theme.disabledTextColor
+            }
+
+            RowLayout {
+              Layout.fillWidth: true
+              spacing: 6
+
+              QQC2.Button {
+                Layout.fillWidth: true
+                text: qsTr("Copy URL")
+                icon.name: "edit-copy"
+                onClicked: shelfWindow.actions.copyLanShareUrl()
+              }
+
+              QQC2.Button {
+                Layout.fillWidth: true
+                text: qsTr("Stop Share")
+                icon.name: "media-playback-stop"
+                onClicked: shelfWindow.actions.stopLanShare()
+              }
+            }
+          }
+        }
       }
 
       // Toast Notification Banner
@@ -702,19 +894,27 @@ Window {
           }
 
           QQC2.ToolButton {
-            id: kdeConnectBtn
-            icon.name: "kdeconnect"
+            icon.name: "edit-rename"
             display: QQC2.AbstractButton.IconOnly
             enabled: shelfWindow.model.count > 0
             QQC2.ToolTip.visible: hovered
-            QQC2.ToolTip.text: qsTr("Share via KDE Connect")
+            QQC2.ToolTip.text: qsTr("Batch rename staged files")
+            onClicked: {
+              shelfWindow.editingSnippetIndex = -1
+              shelfWindow.renamingActive = !shelfWindow.renamingActive
+            }
+          }
+
+          QQC2.ToolButton {
+            id: kdeConnectBtn
+            icon.name: "document-share"
+            display: QQC2.AbstractButton.IconOnly
+            enabled: shelfWindow.model.count > 0
+            QQC2.ToolTip.visible: hovered
+            QQC2.ToolTip.text: qsTr("Share (KDE Connect, LAN QR, Custom Action)")
             onClicked: {
               shelfWindow.actions.refreshKdeConnectDevices()
-              if (appSettings.kdeConnectMode === "auto-first" && shelfWindow.actions.kdeConnectDevices.length > 0) {
-                shelfWindow.actions.shareViaKdeConnect("")
-              } else {
-                kdeConnectMenu.popup(kdeConnectBtn, 0, -kdeConnectMenu.implicitHeight)
-              }
+              kdeConnectMenu.popup(kdeConnectBtn, 0, -kdeConnectMenu.implicitHeight)
             }
           }
 

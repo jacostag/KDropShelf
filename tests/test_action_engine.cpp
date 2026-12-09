@@ -3,11 +3,13 @@
 #include "ShelfModel.h"
 
 #include <QClipboard>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QImage>
 #include <QSignalSpy>
+#include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QUrl>
@@ -171,6 +173,115 @@ private Q_SLOTS:
     // Strip EXIF
     QCOMPARE(engine.processImages(QStringLiteral("strip-exif"), -1), 1);
     QVERIFY(QFileInfo::exists(model.items().at(0).localPath));
+  }
+
+  void testBatchRenameNonDestructive() {
+    QTemporaryDir workDir;
+    QVERIFY(workDir.isValid());
+
+    const QString fileA = workDir.filePath(QStringLiteral("My Photo (1).TXT"));
+    const QString fileB = workDir.filePath(QStringLiteral("Another Pic!!.txt"));
+    for (const QString &p : {fileA, fileB}) {
+      QFile f(p);
+      QVERIFY(f.open(QIODevice::WriteOnly));
+      f.write("sample");
+      f.close();
+    }
+
+    AppSettings settings(workDir.filePath(QStringLiteral("testrc")), false);
+    ShelfModel model(workDir.filePath(QStringLiteral("staging")));
+    QCOMPARE(model.addUrls({QUrl::fromLocalFile(fileA), QUrl::fromLocalFile(fileB)}), 2);
+
+    ActionEngine engine(&model, &settings);
+    QCOMPARE(engine.batchRename(QStringLiteral("slide"), QString(), true, true), 2);
+    QCOMPARE(model.items().at(0).name, QStringLiteral("slide-01.txt"));
+    QCOMPARE(model.items().at(1).name, QStringLiteral("slide-02.txt"));
+    QVERIFY(model.items().at(0).isTempFile);
+    QVERIFY(QFileInfo::exists(fileA));
+    QVERIFY(QFileInfo::exists(fileB));
+  }
+
+  void testLanShareServerAndQrCode() {
+    QTemporaryDir workDir;
+    QVERIFY(workDir.isValid());
+
+    const QString fileA = workDir.filePath(QStringLiteral("hello.txt"));
+    QFile f(fileA);
+    QVERIFY(f.open(QIODevice::WriteOnly));
+    f.write("LAN share payload 123");
+    f.close();
+
+    AppSettings settings(workDir.filePath(QStringLiteral("testrc")), false);
+    ShelfModel model(workDir.filePath(QStringLiteral("staging")));
+    QCOMPARE(model.addUrls({QUrl::fromLocalFile(fileA)}), 1);
+
+    ActionEngine engine(&model, &settings);
+    QVERIFY(engine.startLanShare());
+    QVERIFY(engine.lanShareActive());
+    QVERIFY(engine.lanShareUrl().contains(QStringLiteral("/s/")));
+    QVERIFY(engine.lanShareQrDataUrl().startsWith(QStringLiteral("data:image/png;base64,")));
+
+    auto httpGet = [&](const QByteArray &request) -> QByteArray {
+      QTcpSocket client;
+      QByteArray response;
+      bool finished = false;
+      QObject::connect(&client, &QTcpSocket::connected, &client, [&]() {
+        client.write(request);
+      });
+      QObject::connect(&client, &QTcpSocket::readyRead, &client, [&]() {
+        response.append(client.readAll());
+      });
+      QObject::connect(&client, &QTcpSocket::disconnected, &client, [&]() {
+        response.append(client.readAll());
+        finished = true;
+      });
+      client.connectToHost(QStringLiteral("127.0.0.1"), engine.lanSharePort());
+      QElapsedTimer timer;
+      timer.start();
+      while (!finished && timer.elapsed() < 3000) {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+      }
+      return response;
+    };
+
+    const QByteArray req = QByteArray("GET /s/") + engine.lanShareToken().toUtf8() + "/file/0 HTTP/1.1\r\nHost: localhost\r\n\r\n";
+    const QByteArray response = httpGet(req);
+    QVERIFY2(response.startsWith("HTTP/1.1 200 OK"), response.constData());
+    QVERIFY(response.contains("LAN share payload 123"));
+
+    // Wrong token must return 404
+    const QByteArray badResp = httpGet("GET /s/wrongtok/ HTTP/1.1\r\nHost: localhost\r\n\r\n");
+    QVERIFY2(badResp.startsWith("HTTP/1.1 404 Not Found"), badResp.constData());
+
+    engine.stopLanShare();
+    QVERIFY(!engine.lanShareActive());
+  }
+
+  void testCustomActionHook() {
+    QTemporaryDir workDir;
+    QVERIFY(workDir.isValid());
+
+    const QString fileA = workDir.filePath(QStringLiteral("report.txt"));
+    QFile f(fileA);
+    QVERIFY(f.open(QIODevice::WriteOnly));
+    f.write("report body");
+    f.close();
+
+    AppSettings settings(workDir.filePath(QStringLiteral("testrc")), false);
+    settings.setCustomActionName(QStringLiteral("Echo Link"));
+    settings.setCustomActionCommand(QStringLiteral("printf 'https://example.invalid/ok' && test -f %f"));
+
+    ShelfModel model(workDir.filePath(QStringLiteral("staging")));
+    QCOMPARE(model.addUrls({QUrl::fromLocalFile(fileA)}), 1);
+
+    ActionEngine engine(&model, &settings);
+    QSignalSpy doneSpy(&engine, &ActionEngine::customActionFinished);
+    engine.runCustomAction();
+    QVERIFY(doneSpy.wait(5000));
+    QCOMPARE(doneSpy.count(), 1);
+    const QList<QVariant> args = doneSpy.takeFirst();
+    QCOMPARE(args.at(0).toBool(), true);
+    QCOMPARE(args.at(1).toString(), QStringLiteral("https://example.invalid/ok"));
   }
 };
 

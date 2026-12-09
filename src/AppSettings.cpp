@@ -55,6 +55,8 @@ void AppSettings::load() {
   m_zstdCompressionLevel = std::clamp(actions.readEntry(QStringLiteral("ZstdCompressionLevel"), 6), 1, 19);
   m_pathCopyFormat = actions.readEntry(QStringLiteral("PathCopyFormat"), QStringLiteral("newline"));
   m_kdeConnectMode = actions.readEntry(QStringLiteral("KdeConnectMode"), QStringLiteral("picker"));
+  m_customActionName = actions.readEntry(QStringLiteral("CustomActionName"), QStringLiteral("Custom Action"));
+  m_customActionCommand = actions.readEntry(QStringLiteral("CustomActionCommand"), QString());
 }
 
 void AppSettings::save() {
@@ -83,6 +85,8 @@ void AppSettings::save() {
   actions.writeEntry(QStringLiteral("ZstdCompressionLevel"), m_zstdCompressionLevel);
   actions.writeEntry(QStringLiteral("PathCopyFormat"), m_pathCopyFormat);
   actions.writeEntry(QStringLiteral("KdeConnectMode"), m_kdeConnectMode);
+  actions.writeEntry(QStringLiteral("CustomActionName"), m_customActionName);
+  actions.writeEntry(QStringLiteral("CustomActionCommand"), m_customActionCommand);
 
   m_config->sync();
 }
@@ -322,6 +326,26 @@ void AppSettings::setKdeConnectMode(const QString &value) {
   Q_EMIT kdeConnectModeChanged();
 }
 
+void AppSettings::setCustomActionName(const QString &value) {
+  const QString cleaned = value.trimmed().isEmpty() ? QStringLiteral("Custom Action") : value.trimmed();
+  if (m_customActionName == cleaned) {
+    return;
+  }
+  m_customActionName = cleaned;
+  save();
+  Q_EMIT customActionNameChanged();
+}
+
+void AppSettings::setCustomActionCommand(const QString &value) {
+  const QString cleaned = value.trimmed();
+  if (m_customActionCommand == cleaned) {
+    return;
+  }
+  m_customActionCommand = cleaned;
+  save();
+  Q_EMIT customActionCommandChanged();
+}
+
 void AppSettings::resetDefaults() {
   setEnableGlobalShortcut(true);
   setEnableCursorShake(true);
@@ -344,6 +368,8 @@ void AppSettings::resetDefaults() {
   setZstdCompressionLevel(6);
   setPathCopyFormat(QStringLiteral("newline"));
   setKdeConnectMode(QStringLiteral("picker"));
+  setCustomActionName(QStringLiteral("Custom Action"));
+  setCustomActionCommand(QString());
 }
 
 void AppSettings::openGlobalShortcutsKcm() {

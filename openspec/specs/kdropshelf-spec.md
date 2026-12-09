@@ -37,6 +37,9 @@ KDropShelf is a native KDE Plasma 6 Wayland floating drag-and-drop staging shelf
 - **Open / Copy Item**: Opens local file or URL in default desktop application; activating a plain-text item (via its per-row Copy button or double-click) copies its `rawText` directly to `QClipboard` and shows a toast notification.
 - **Edit & Save Text Snippets**: Text rows expose an inline multi-line editor inside the shelf window (`Save`, `Save .txt`, `Save .md`, `Cancel`); saving as `.txt` or `.md` writes a timestamped file into the configured output folder and stages it on the shelf alongside the original snippet.
 - **Quick Image Actions**: Zero-dependency Qt 6 `QImageReader`/`QImageWriter` actions for staged images (Convert to PNG/JPEG/WebP, Shrink for Chat max 1600px, Strip EXIF metadata) available per-row or in batch from the bottom bar; writes non-destructive processed copies into the shelf's ephemeral staging folder and replaces staged items in-place.
+- **Batch Rename**: Non-destructive inline batch rename panel (prefix, suffix, sequential numbering, filename normalization) creating renamed copies in the shelf's ephemeral staging folder without touching originals on disk.
+- **Temporary LAN HTTP Share (QR Code)**: Ephemeral `QTcpServer` on an OS-assigned port with a random 8-character URL token (`/s/<token>/`), serving a mobile-friendly download page with a pure-C++ scannable QR code; auto-stops when the shelf clears or closes.
+- **Custom Action Hook**: Configurable shell command in Settings (`%F` = shell-quoted all paths, `%f` = first path) executed asynchronously with automatic clipboard copy when stdout returns an `http(s)://` URL.
 
 ### 2.5 D-Bus Contract
 - Service: `org.kde.kdropshelf`

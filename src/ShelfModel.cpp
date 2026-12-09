@@ -422,15 +422,28 @@ bool ShelfModel::replaceItemWithTempFile(int index, const QString &filePath) {
   const QMimeType mime = mimeDb.mimeTypeForFile(info);
   item.id = QStringLiteral("item-%1").arg(s_globalNextId++);
   item.name = info.fileName();
-  item.kind = QStringLiteral("image");
   item.localPath = info.absoluteFilePath();
   item.url = QUrl::fromLocalFile(item.localPath);
   item.mimeType = mime.name();
-  item.iconName = mime.iconName().isEmpty() ? QStringLiteral("image-x-generic") : mime.iconName();
-  item.sizeBytes = info.size();
-  item.hasThumbnail = true;
+  item.iconName = mime.iconName().isEmpty() ? QStringLiteral("application-octet-stream") : mime.iconName();
+  item.sizeBytes = info.isDir() ? 0 : info.size();
   item.isTempFile = true;
   item.dedupeKey = QStringLiteral("file:%1").arg(item.localPath);
+
+  if (info.isDir()) {
+    item.kind = QStringLiteral("folder");
+    item.iconName = QStringLiteral("folder");
+    item.hasThumbnail = false;
+  } else if (mime.name().startsWith(QStringLiteral("image/"))) {
+    item.kind = QStringLiteral("image");
+    item.hasThumbnail = true;
+  } else if (isArchiveMime(mime.name(), info.suffix())) {
+    item.kind = QStringLiteral("archive");
+    item.hasThumbnail = false;
+  } else {
+    item.kind = QStringLiteral("file");
+    item.hasThumbnail = false;
+  }
 
   const QModelIndex modelIdx = this->index(index, 0);
   Q_EMIT dataChanged(modelIdx, modelIdx);

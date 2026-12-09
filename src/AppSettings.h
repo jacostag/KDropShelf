@@ -36,6 +36,8 @@ class AppSettings : public QObject {
   Q_PROPERTY(int zstdCompressionLevel READ zstdCompressionLevel WRITE setZstdCompressionLevel NOTIFY zstdCompressionLevelChanged)
   Q_PROPERTY(QString pathCopyFormat READ pathCopyFormat WRITE setPathCopyFormat NOTIFY pathCopyFormatChanged)
   Q_PROPERTY(QString kdeConnectMode READ kdeConnectMode WRITE setKdeConnectMode NOTIFY kdeConnectModeChanged)
+  Q_PROPERTY(QString customActionName READ customActionName WRITE setCustomActionName NOTIFY customActionNameChanged)
+  Q_PROPERTY(QString customActionCommand READ customActionCommand WRITE setCustomActionCommand NOTIFY customActionCommandChanged)
 
 public:
   explicit AppSettings(const QString &configName = QStringLiteral("kdropshelfrc"),
@@ -102,6 +104,12 @@ public:
   QString kdeConnectMode() const { return m_kdeConnectMode; }
   void setKdeConnectMode(const QString &value);
 
+  QString customActionName() const { return m_customActionName; }
+  void setCustomActionName(const QString &value);
+
+  QString customActionCommand() const { return m_customActionCommand; }
+  void setCustomActionCommand(const QString &value);
+
   Q_INVOKABLE void resetDefaults();
   Q_INVOKABLE void openGlobalShortcutsKcm();
 
@@ -126,6 +134,8 @@ Q_SIGNALS:
   void zstdCompressionLevelChanged();
   void pathCopyFormatChanged();
   void kdeConnectModeChanged();
+  void customActionNameChanged();
+  void customActionCommandChanged();
   void edgeConfigChanged();
 
 private:
@@ -156,4 +166,6 @@ private:
   int m_zstdCompressionLevel = 6;
   QString m_pathCopyFormat = QStringLiteral("newline");
   QString m_kdeConnectMode = QStringLiteral("picker");
+  QString m_customActionName = QStringLiteral("Custom Action");
+  QString m_customActionCommand;
 };
