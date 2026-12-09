@@ -4,6 +4,7 @@
 #include <QString>
 #include <QUrl>
 #include <QVariantList>
+#include <QVariantMap>
 
 class AppSettings;
 class LanShareServer;
@@ -58,6 +59,7 @@ public:
   Q_INVOKABLE void stopLanShare();
   Q_INVOKABLE void copyLanShareUrl();
   Q_INVOKABLE void runCustomAction();
+  Q_INVOKABLE QVariantMap buildPreview(int index);
 
   static QString formatPaths(const QVector<ShelfItem> &items, const QString &format);
   static QString shellQuote(const QString &path);

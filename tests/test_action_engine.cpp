@@ -325,6 +325,49 @@ private Q_SLOTS:
       QVERIFY(engine.isRecentInternalClipboardWrite());
     }
   }
+
+  void testBuildPreviewForImageTextAndFile() {
+    QTemporaryDir workDir;
+    QVERIFY(workDir.isValid());
+
+    const QString imgPath = workDir.filePath(QStringLiteral("preview.png"));
+    QImage img(320, 200, QImage::Format_RGB32);
+    img.fill(Qt::darkBlue);
+    QVERIFY(img.save(imgPath, "PNG"));
+
+    const QString mdPath = workDir.filePath(QStringLiteral("readme.md"));
+    QFile md(mdPath);
+    QVERIFY(md.open(QIODevice::WriteOnly));
+    md.write("# Hello Quick Look\nLine 2");
+    md.close();
+
+    const QString subDir = workDir.filePath(QStringLiteral("folderA"));
+    QVERIFY(QDir().mkpath(subDir));
+
+    AppSettings settings(workDir.filePath(QStringLiteral("testrc")), false);
+    ShelfModel model(workDir.filePath(QStringLiteral("staging")));
+    QCOMPARE(model.addUrls({QUrl::fromLocalFile(imgPath), QUrl::fromLocalFile(mdPath), QUrl::fromLocalFile(subDir)}), 3);
+    QVERIFY(model.addText(QStringLiteral("Snippet quick preview")));
+
+    ActionEngine engine(&model, &settings);
+
+    const QVariantMap imgPrev = engine.buildPreview(0);
+    QCOMPARE(imgPrev.value(QStringLiteral("mode")).toString(), QStringLiteral("image"));
+    QVERIFY(imgPrev.value(QStringLiteral("subtitle")).toString().contains(QStringLiteral("320 × 200")));
+    QVERIFY(!imgPrev.value(QStringLiteral("imageSource")).toString().isEmpty());
+
+    const QVariantMap mdPrev = engine.buildPreview(1);
+    QCOMPARE(mdPrev.value(QStringLiteral("mode")).toString(), QStringLiteral("text"));
+    QCOMPARE(mdPrev.value(QStringLiteral("textContent")).toString(), QStringLiteral("# Hello Quick Look\nLine 2"));
+
+    const QVariantMap dirPrev = engine.buildPreview(2);
+    QCOMPARE(dirPrev.value(QStringLiteral("mode")).toString(), QStringLiteral("meta"));
+    QVERIFY(dirPrev.value(QStringLiteral("subtitle")).toString().contains(QStringLiteral("FOLDER")));
+
+    const QVariantMap txtPrev = engine.buildPreview(3);
+    QCOMPARE(txtPrev.value(QStringLiteral("mode")).toString(), QStringLiteral("text"));
+    QCOMPARE(txtPrev.value(QStringLiteral("textContent")).toString(), QStringLiteral("Snippet quick preview"));
+  }
 };
 
 QTEST_MAIN(TestActionEngine)

@@ -16,6 +16,7 @@ Rectangle {
   property bool selected: false
 
   signal clicked(int rowIndex)
+  signal previewRequested(int rowIndex)
   signal dragRequested(int rowIndex)
   signal openRequested(int rowIndex)
   signal editRequested(int rowIndex)
@@ -119,6 +120,17 @@ Rectangle {
         font.pixelSize: 10
         color: Kirigami.Theme.disabledTextColor
       }
+    }
+
+    QQC2.ToolButton {
+      icon.name: "quickview"
+      display: QQC2.AbstractButton.IconOnly
+      flat: true
+      implicitWidth: 26
+      implicitHeight: 26
+      QQC2.ToolTip.visible: hovered
+      QQC2.ToolTip.text: qsTr("Quick preview (Space)")
+      onClicked: delegateRoot.previewRequested(delegateRoot.index)
     }
 
     QQC2.ToolButton {

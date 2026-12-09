@@ -43,6 +43,7 @@ KDropShelf is a native KDE Plasma 6 Wayland floating drag-and-drop staging shelf
 - **Batch Rename**: Non-destructive inline batch rename panel (prefix, suffix, sequential numbering, filename normalization) creating renamed copies in the shelf's ephemeral staging folder without touching originals on disk.
 - **Temporary LAN HTTP Share (QR Code)**: Ephemeral `QTcpServer` on an OS-assigned port with a random 8-character URL token (`/s/<token>/`), serving a mobile-friendly download page with a pure-C++ scannable QR code; auto-stops when the shelf clears or closes.
 - **Custom Action Hook**: Configurable shell command in Settings (`%F` = shell-quoted all paths, `%f` = first path) executed asynchronously with automatic clipboard copy when stdout returns an `http(s)://` URL.
+- **Quick Inline Preview (Quick Look)**: Press `Space` or click the per-row `quickview` button to inspect staged images (`W × H` + aspect-fit view), text snippets & text/code files (first 64 KiB), PDFs (Page 1 via `pdftoppm` when available), or file/folder/URL metadata right inside the shelf with `Left`/`Right` stepping and `Space`/`Esc` to close.
 
 ### 2.5 D-Bus Contract
 - Service: `org.kde.kdropshelf`

@@ -952,3 +952,115 @@ void ActionEngine::runCustomAction() {
 
   proc->start(QStringLiteral("/bin/sh"), {QStringLiteral("-c"), expanded});
 }
+
+QVariantMap ActionEngine::buildPreview(int index) {
+  QVariantMap out;
+  if (!m_model || index < 0 || index >= m_model->count()) {
+    return out;
+  }
+
+  const ShelfItem &item = m_model->items().at(index);
+  out.insert(QStringLiteral("title"), item.name);
+  out.insert(QStringLiteral("iconName"), item.iconName);
+  out.insert(QStringLiteral("detail"), !item.localPath.isEmpty() ? item.localPath : item.url.toString());
+
+  if (item.kind == QStringLiteral("text")) {
+    out.insert(QStringLiteral("mode"), QStringLiteral("text"));
+    out.insert(QStringLiteral("textContent"), item.rawText);
+    out.insert(QStringLiteral("subtitle"),
+               QStringLiteral("TEXT • %1").arg(ShelfModel::formatByteSize(item.sizeBytes)));
+    return out;
+  }
+
+  if (item.kind == QStringLiteral("image") && !item.localPath.isEmpty()) {
+    QImageReader reader(item.localPath);
+    reader.setAutoTransform(true);
+    const QSize dims = reader.size();
+    const QString dimStr = dims.isValid()
+                             ? QStringLiteral("%1 × %2 • ").arg(dims.width()).arg(dims.height())
+                             : QString();
+    out.insert(QStringLiteral("mode"), QStringLiteral("image"));
+    out.insert(QStringLiteral("imageSource"), QUrl::fromLocalFile(item.localPath).toString());
+    out.insert(QStringLiteral("subtitle"), QString(dimStr + ShelfModel::formatByteSize(item.sizeBytes)));
+    return out;
+  }
+
+  if (!item.localPath.isEmpty()) {
+    const QFileInfo fi(item.localPath);
+    if (fi.isDir()) {
+      const int entries = QDir(item.localPath).entryList(QDir::NoDotAndDotDot | QDir::AllEntries).size();
+      out.insert(QStringLiteral("mode"), QStringLiteral("meta"));
+      out.insert(QStringLiteral("subtitle"), QStringLiteral("FOLDER • %1 entries").arg(entries));
+      return out;
+    }
+
+    const QString suffix = fi.suffix().toLower();
+    if (item.mimeType == QStringLiteral("application/pdf") || suffix == QStringLiteral("pdf")) {
+      const QString pdftoppm = QStandardPaths::findExecutable(QStringLiteral("pdftoppm"));
+      if (!pdftoppm.isEmpty()) {
+        const QString tempDir = m_model->ensureTempDirPath();
+        const QString prefix = QDir(tempDir).filePath(QStringLiteral("pdf-preview-%1").arg(item.id));
+        const QString expectedPng = prefix + QStringLiteral(".png");
+        if (!QFileInfo::exists(expectedPng)) {
+          QProcess proc;
+          proc.start(pdftoppm, {
+            QStringLiteral("-png"),
+            QStringLiteral("-f"), QStringLiteral("1"),
+            QStringLiteral("-l"), QStringLiteral("1"),
+            QStringLiteral("-singlefile"),
+            QStringLiteral("-scale-to"), QStringLiteral("900"),
+            item.localPath,
+            prefix
+          });
+          proc.waitForFinished(3000);
+        }
+        if (QFileInfo::exists(expectedPng)) {
+          out.insert(QStringLiteral("mode"), QStringLiteral("image"));
+          out.insert(QStringLiteral("imageSource"), QUrl::fromLocalFile(expectedPng).toString());
+          out.insert(QStringLiteral("subtitle"),
+                     QStringLiteral("PDF (Page 1) • %1").arg(ShelfModel::formatByteSize(item.sizeBytes)));
+          return out;
+        }
+      }
+      out.insert(QStringLiteral("mode"), QStringLiteral("meta"));
+      out.insert(QStringLiteral("subtitle"),
+                 QStringLiteral("PDF • %1 (install poppler for inline preview)").arg(ShelfModel::formatByteSize(item.sizeBytes)));
+      return out;
+    }
+
+    const bool isTextFile = item.mimeType.startsWith(QStringLiteral("text/"))
+                            || item.mimeType == QStringLiteral("application/json")
+                            || item.mimeType == QStringLiteral("application/xml")
+                            || item.mimeType == QStringLiteral("application/javascript")
+                            || suffix == QStringLiteral("md") || suffix == QStringLiteral("txt")
+                            || suffix == QStringLiteral("json") || suffix == QStringLiteral("yaml")
+                            || suffix == QStringLiteral("yml") || suffix == QStringLiteral("toml")
+                            || suffix == QStringLiteral("csv") || suffix == QStringLiteral("log")
+                            || suffix == QStringLiteral("sh") || suffix == QStringLiteral("py")
+                            || suffix == QStringLiteral("cpp") || suffix == QStringLiteral("h")
+                            || suffix == QStringLiteral("qml") || suffix == QStringLiteral("cmake");
+
+    if (isTextFile) {
+      QFile file(item.localPath);
+      if (file.open(QIODevice::ReadOnly)) {
+        constexpr qint64 kMaxPreviewBytes = 65536;
+        const QByteArray bytes = file.read(kMaxPreviewBytes + 1);
+        const bool truncated = bytes.size() > kMaxPreviewBytes;
+        QString text = QString::fromUtf8(truncated ? bytes.left(kMaxPreviewBytes) : bytes);
+        if (truncated) {
+          text += QStringLiteral("\n\n… (truncated at 64 KiB)");
+        }
+        out.insert(QStringLiteral("mode"), QStringLiteral("text"));
+        out.insert(QStringLiteral("textContent"), text);
+        out.insert(QStringLiteral("subtitle"),
+                   QStringLiteral("%1 • %2").arg(item.mimeType, ShelfModel::formatByteSize(item.sizeBytes)));
+        return out;
+      }
+    }
+  }
+
+  out.insert(QStringLiteral("mode"), QStringLiteral("meta"));
+  out.insert(QStringLiteral("subtitle"),
+             QStringLiteral("%1 • %2").arg(item.kind.toUpper(), ShelfModel::formatByteSize(item.sizeBytes)));
+  return out;
+}

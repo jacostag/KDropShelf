@@ -7,11 +7,13 @@ Window {
   id: shelfWindow
 
   width: 348
-  height: (shelfWindow.actions.lanShareActive
-    ? 392
-    : ((editingSnippetIndex >= 0 || renamingActive)
-      ? 356
-      : (expandedList ? Math.min(460, Math.max(220, 118 + shelfWindow.model.count * 53)) : 276)))
+  height: (previewIndex >= 0
+    ? 418
+    : (shelfWindow.actions.lanShareActive
+      ? 392
+      : ((editingSnippetIndex >= 0 || renamingActive)
+        ? 356
+        : (expandedList ? Math.min(460, Math.max(220, 118 + shelfWindow.model.count * 53)) : 276))))
     + (toastText.length > 0 ? 34 : 0)
   visible: false
   color: "transparent"
@@ -29,11 +31,27 @@ Window {
   property bool editingTitle: false
   property int editingSnippetIndex: -1
   property bool renamingActive: false
-  readonly property bool overlayActive: editingSnippetIndex >= 0 || renamingActive || shelfWindow.actions.lanShareActive
+  property int previewIndex: -1
+  property var previewData: ({})
+  readonly property bool overlayActive: editingSnippetIndex >= 0 || renamingActive || previewIndex >= 0 || shelfWindow.actions.lanShareActive
   property bool expandedList: false
   property int selectedIndex: -1
   property string toastText: ""
   property bool toastIsError: false
+
+  function openPreview(idx) {
+    if (idx < 0 || idx >= shelfWindow.model.count) {
+      shelfWindow.previewIndex = -1
+      shelfWindow.previewData = ({})
+      return
+    }
+    shelfWindow.editingSnippetIndex = -1
+    shelfWindow.renamingActive = false
+    shelfWindow.selectedIndex = idx
+    shelfWindow.previewData = shelfWindow.actions.buildPreview(idx)
+    shelfWindow.previewIndex = idx
+    card.forceActiveFocus()
+  }
 
   readonly property color borderColor: Qt.rgba(
     Kirigami.Theme.textColor.r,
@@ -57,8 +75,15 @@ Window {
     function onCountChanged() {
       if (shelfWindow.model.count === 0) {
         shelfWindow.selectedIndex = -1
-      } else if (shelfWindow.selectedIndex >= shelfWindow.model.count) {
-        shelfWindow.selectedIndex = shelfWindow.model.count - 1
+        shelfWindow.previewIndex = -1
+        shelfWindow.previewData = ({})
+      } else {
+        if (shelfWindow.selectedIndex >= shelfWindow.model.count) {
+          shelfWindow.selectedIndex = shelfWindow.model.count - 1
+        }
+        if (shelfWindow.previewIndex >= shelfWindow.model.count) {
+          shelfWindow.openPreview(shelfWindow.model.count - 1)
+        }
       }
     }
   }
@@ -190,13 +215,47 @@ Window {
       const shift = (event.modifiers & Qt.ShiftModifier) !== 0
 
       if (event.key === Qt.Key_Escape) {
-        if (shelfWindow.actions.lanShareActive) {
+        if (shelfWindow.previewIndex >= 0) {
+          shelfWindow.previewIndex = -1
+          shelfWindow.previewData = ({})
+        } else if (shelfWindow.actions.lanShareActive) {
           shelfWindow.actions.stopLanShare()
         } else {
           shelfController.hideShelfFor(shelfWindow.shelfId)
         }
         event.accepted = true
         return
+      }
+
+      if (event.key === Qt.Key_Space && !ctrl && !shift) {
+        if (shelfWindow.previewIndex >= 0) {
+          shelfWindow.previewIndex = -1
+          shelfWindow.previewData = ({})
+        } else if (shelfWindow.model.count > 0) {
+          const idx = (shelfWindow.selectedIndex >= 0 && shelfWindow.selectedIndex < shelfWindow.model.count)
+            ? shelfWindow.selectedIndex
+            : 0
+          shelfWindow.openPreview(idx)
+        }
+        event.accepted = true
+        return
+      }
+
+      if (shelfWindow.previewIndex >= 0) {
+        if (event.key === Qt.Key_Left || event.key === Qt.Key_Up) {
+          if (shelfWindow.previewIndex > 0) {
+            shelfWindow.openPreview(shelfWindow.previewIndex - 1)
+          }
+          event.accepted = true
+          return
+        }
+        if (event.key === Qt.Key_Right || event.key === Qt.Key_Down) {
+          if (shelfWindow.previewIndex < shelfWindow.model.count - 1) {
+            shelfWindow.openPreview(shelfWindow.previewIndex + 1)
+          }
+          event.accepted = true
+          return
+        }
       }
 
       if (ctrl && event.key === Qt.Key_V) {
@@ -661,6 +720,9 @@ Window {
                 shelfWindow.selectedIndex = rowIndex
                 card.forceActiveFocus()
               }
+              onPreviewRequested: function(rowIndex) {
+                shelfWindow.openPreview(rowIndex)
+              }
               onDragRequested: function(rowIndex) { shelfWindow.model.startDragSingle(rowIndex, shelfWindow.moveMode) }
               onOpenRequested: function(rowIndex) { shelfWindow.actions.openItem(rowIndex) }
               onEditRequested: function(rowIndex) {
@@ -927,6 +989,163 @@ Window {
                 icon.name: "media-playback-stop"
                 onClicked: shelfWindow.actions.stopLanShare()
               }
+            }
+          }
+        }
+
+        // Inline Quick Look Preview Panel (Spacebar)
+        Rectangle {
+          anchors.fill: parent
+          visible: shelfWindow.previewIndex >= 0 && !shelfWindow.actions.lanShareActive
+          radius: 10
+          color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.05)
+          border.width: 1
+          border.color: Kirigami.Theme.highlightColor
+
+          ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 8
+            spacing: 6
+
+            RowLayout {
+              Layout.fillWidth: true
+              spacing: 4
+
+              QQC2.Label {
+                Layout.fillWidth: true
+                text: shelfWindow.previewData.title || ""
+                font.weight: Font.DemiBold
+                font.pixelSize: 12
+                elide: Text.ElideMiddle
+                color: Kirigami.Theme.textColor
+              }
+
+              QQC2.Label {
+                visible: shelfWindow.model.count > 1
+                text: qsTr("%1/%2").arg(shelfWindow.previewIndex + 1).arg(shelfWindow.model.count)
+                font.pixelSize: 10
+                color: Kirigami.Theme.disabledTextColor
+              }
+
+              QQC2.ToolButton {
+                visible: shelfWindow.model.count > 1
+                enabled: shelfWindow.previewIndex > 0
+                icon.name: "go-previous"
+                display: QQC2.AbstractButton.IconOnly
+                flat: true
+                implicitWidth: 24
+                implicitHeight: 24
+                onClicked: shelfWindow.openPreview(shelfWindow.previewIndex - 1)
+              }
+
+              QQC2.ToolButton {
+                visible: shelfWindow.model.count > 1
+                enabled: shelfWindow.previewIndex < shelfWindow.model.count - 1
+                icon.name: "go-next"
+                display: QQC2.AbstractButton.IconOnly
+                flat: true
+                implicitWidth: 24
+                implicitHeight: 24
+                onClicked: shelfWindow.openPreview(shelfWindow.previewIndex + 1)
+              }
+
+              QQC2.ToolButton {
+                icon.name: "document-open"
+                display: QQC2.AbstractButton.IconOnly
+                flat: true
+                implicitWidth: 24
+                implicitHeight: 24
+                QQC2.ToolTip.visible: hovered
+                QQC2.ToolTip.text: qsTr("Open / Copy")
+                onClicked: shelfWindow.actions.openItem(shelfWindow.previewIndex)
+              }
+
+              QQC2.ToolButton {
+                icon.name: "window-close"
+                display: QQC2.AbstractButton.IconOnly
+                flat: true
+                implicitWidth: 24
+                implicitHeight: 24
+                QQC2.ToolTip.visible: hovered
+                QQC2.ToolTip.text: qsTr("Close preview (Space / Esc)")
+                onClicked: {
+                  shelfWindow.previewIndex = -1
+                  shelfWindow.previewData = ({})
+                }
+              }
+            }
+
+            // Image or PDF Page 1 preview
+            Rectangle {
+              Layout.fillWidth: true
+              Layout.fillHeight: true
+              visible: shelfWindow.previewData.mode === "image"
+              radius: 8
+              clip: true
+              color: Qt.rgba(0, 0, 0, 0.25)
+
+              Image {
+                anchors.fill: parent
+                anchors.margins: 4
+                source: shelfWindow.previewData.imageSource || ""
+                fillMode: Image.PreserveAspectFit
+                asynchronous: true
+                cache: false
+              }
+            }
+
+            // Text / Code snippet preview
+            QQC2.ScrollView {
+              Layout.fillWidth: true
+              Layout.fillHeight: true
+              visible: shelfWindow.previewData.mode === "text"
+              clip: true
+
+              QQC2.TextArea {
+                readOnly: true
+                selectByMouse: true
+                wrapMode: TextEdit.Wrap
+                font.pixelSize: 11
+                text: shelfWindow.previewData.textContent || ""
+              }
+            }
+
+            // Generic file / folder / URL metadata card
+            ColumnLayout {
+              Layout.fillWidth: true
+              Layout.fillHeight: true
+              visible: shelfWindow.previewData.mode === "meta"
+              spacing: 8
+
+              Item { Layout.fillHeight: true }
+
+              Kirigami.Icon {
+                Layout.alignment: Qt.AlignHCenter
+                source: shelfWindow.previewData.iconName || "application-octet-stream"
+                width: 48
+                height: 48
+              }
+
+              QQC2.Label {
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignHCenter
+                text: shelfWindow.previewData.detail || ""
+                font.pixelSize: 10
+                wrapMode: Text.WrapAnywhere
+                maximumLineCount: 3
+                elide: Text.ElideMiddle
+                color: Kirigami.Theme.disabledTextColor
+              }
+
+              Item { Layout.fillHeight: true }
+            }
+
+            QQC2.Label {
+              Layout.fillWidth: true
+              text: shelfWindow.previewData.subtitle || ""
+              font.pixelSize: 10
+              elide: Text.ElideRight
+              color: Kirigami.Theme.disabledTextColor
             }
           }
         }
