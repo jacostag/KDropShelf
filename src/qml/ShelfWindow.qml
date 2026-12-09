@@ -66,6 +66,35 @@ Window {
     appSettings.enableBlur ? 0.78 : 0.96
   )
 
+  onVisibleChanged: {
+    if (visible && !editingTitle && editingSnippetIndex < 0 && !renamingActive) {
+      card.forceActiveFocus()
+    }
+  }
+
+  onActiveChanged: {
+    if (active && !editingTitle && editingSnippetIndex < 0 && !renamingActive) {
+      card.forceActiveFocus()
+    }
+  }
+
+  Shortcut {
+    sequence: "Space"
+    context: Qt.WindowShortcut
+    enabled: !shelfWindow.editingTitle && shelfWindow.editingSnippetIndex < 0 && !shelfWindow.renamingActive
+    onActivated: {
+      if (shelfWindow.previewIndex >= 0) {
+        shelfWindow.previewIndex = -1
+        shelfWindow.previewData = ({})
+      } else if (shelfWindow.model.count > 0) {
+        const idx = (shelfWindow.selectedIndex >= 0 && shelfWindow.selectedIndex < shelfWindow.model.count)
+          ? shelfWindow.selectedIndex
+          : 0
+        shelfWindow.openPreview(idx)
+      }
+    }
+  }
+
   Behavior on height {
     NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
   }
@@ -490,12 +519,16 @@ Window {
             icon.name: shelfWindow.expandedList ? "view-grid" : "view-list-details"
             display: QQC2.AbstractButton.IconOnly
             flat: true
+            focusPolicy: Qt.NoFocus
             implicitWidth: 24
             implicitHeight: 24
             enabled: shelfWindow.model.count > 0
             QQC2.ToolTip.visible: hovered
             QQC2.ToolTip.text: shelfWindow.expandedList ? qsTr("Stacked deck view") : qsTr("Expand item list")
-            onClicked: shelfWindow.expandedList = !shelfWindow.expandedList
+            onClicked: {
+              shelfWindow.expandedList = !shelfWindow.expandedList
+              card.forceActiveFocus()
+            }
           }
 
           QQC2.ToolButton {
