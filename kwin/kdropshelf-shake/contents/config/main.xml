@@ -12,13 +12,13 @@
       <default>true</default>
     </entry>
     <entry name="reversals" type="Int">
-      <default>4</default>
+      <default>3</default>
     </entry>
     <entry name="windowMs" type="Int">
-      <default>420</default>
+      <default>500</default>
     </entry>
     <entry name="minDistancePx" type="Int">
-      <default>55</default>
+      <default>40</default>
     </entry>
     <entry name="cooldownMs" type="Int">
       <default>700</default>

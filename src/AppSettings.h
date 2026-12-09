@@ -128,9 +128,9 @@ private:
 
   bool m_enableGlobalShortcut = true;
   bool m_enableCursorShake = true;
-  int m_shakeReversals = 4;
-  int m_shakeWindowMs = 420;
-  int m_shakeMinDistancePx = 55;
+  int m_shakeReversals = 3;
+  int m_shakeWindowMs = 500;
+  int m_shakeMinDistancePx = 40;
   bool m_enableEdgeZone = true;
   QString m_edgeAnchor = QStringLiteral("right");
   int m_edgeStripWidthPx = 10;

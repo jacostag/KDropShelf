@@ -7,7 +7,7 @@ KDropShelf is a native KDE Plasma 6 Wayland floating drag-and-drop staging shelf
 
 ### 2.1 Summoning Triggers & Presence
 - **Global Shortcut (`KGlobalAccel`)**: Default `Meta+Shift+D`, editable in Plasma System Settings (`kcmshell6 kcm_keys`), toggleable in KDropShelf settings.
-- **KWin 6 Cursor-Shake Script**: Declarative QML script (`kdropshelf-shake`) observing `workspace.cursorPosChanged`, requiring configurable direction reversals (`reversals`, default 4) within a sliding time window (`windowMs`, default 420ms) and minimum travel per leg (`minDistancePx`, default 55px), invoking Session D-Bus `SummonAt(x, y)`.
+- **KWin 6 Cursor-Shake Script**: Native KWin 6 JavaScript script (`kdropshelf-shake`, `contents/code/main.js`) observing `workspace.cursorPosChanged`, requiring configurable horizontal or vertical direction reversals (`reversals`, default 3) within a sliding time window (`windowMs`, default 500ms) and minimum travel per leg (`minDistancePx`, default 40px), invoking Session D-Bus `SummonAt(x, y)` and throttled `UpdateCursorPos(x, y)`.
 - **LayerShellQt Screen-Edge Hot-Strip**: Thin transparent `LayerOverlay` strip anchored to `right`, `left`, or `top` (`edgeStripWidthPx`, default 10px, `exclusiveZone = -1`) with a QML `DropArea` and configurable hover dwell timer (`edgeHoverDwellMs`, default 260ms).
 - **System Tray (`KStatusNotifierItem`)**: Native Plasma tray icon with left-click toggle and context menu (*Toggle Shelf*, *Paste from Clipboard*, *Clear Shelf*, *Settings…*, *Quit*).
 - **CLI & Dolphin Integration**: `kdropshelf --add <files...>`, `--toggle`, `--show`, `--hide`, `--summon X,Y`, `--settings` forward to the running daemon via D-Bus. Dolphin right-click service menu (`Send to KDropShelf`) invokes `kdropshelf --add %F`.

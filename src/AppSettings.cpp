@@ -17,15 +17,16 @@ AppSettings::AppSettings(const QString &configName, bool syncKWinOnSave, QObject
   const QString downloads = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
   m_archiveOutputDir = downloads.isEmpty() ? QDir::homePath() : downloads;
   load();
+  syncKWinShakeConfig();
 }
 
 void AppSettings::load() {
   const KConfigGroup triggers = m_config->group(QStringLiteral("Triggers"));
   m_enableGlobalShortcut = triggers.readEntry(QStringLiteral("EnableGlobalShortcut"), true);
   m_enableCursorShake = triggers.readEntry(QStringLiteral("EnableCursorShake"), true);
-  m_shakeReversals = std::clamp(triggers.readEntry(QStringLiteral("ShakeReversals"), 4), 2, 10);
-  m_shakeWindowMs = std::clamp(triggers.readEntry(QStringLiteral("ShakeWindowMs"), 420), 150, 1500);
-  m_shakeMinDistancePx = std::clamp(triggers.readEntry(QStringLiteral("ShakeMinDistancePx"), 55), 15, 300);
+  m_shakeReversals = std::clamp(triggers.readEntry(QStringLiteral("ShakeReversals"), 3), 2, 10);
+  m_shakeWindowMs = std::clamp(triggers.readEntry(QStringLiteral("ShakeWindowMs"), 500), 150, 1500);
+  m_shakeMinDistancePx = std::clamp(triggers.readEntry(QStringLiteral("ShakeMinDistancePx"), 40), 15, 300);
   m_enableEdgeZone = triggers.readEntry(QStringLiteral("EnableEdgeZone"), true);
   m_edgeAnchor = triggers.readEntry(QStringLiteral("EdgeAnchor"), QStringLiteral("right"));
   if (m_edgeAnchor != QStringLiteral("right") && m_edgeAnchor != QStringLiteral("left") && m_edgeAnchor != QStringLiteral("top")) {
@@ -296,9 +297,9 @@ void AppSettings::setKdeConnectMode(const QString &value) {
 void AppSettings::resetDefaults() {
   setEnableGlobalShortcut(true);
   setEnableCursorShake(true);
-  setShakeReversals(4);
-  setShakeWindowMs(420);
-  setShakeMinDistancePx(55);
+  setShakeReversals(3);
+  setShakeWindowMs(500);
+  setShakeMinDistancePx(40);
   setEnableEdgeZone(true);
   setEdgeAnchor(QStringLiteral("right"));
   setEdgeStripWidthPx(10);
