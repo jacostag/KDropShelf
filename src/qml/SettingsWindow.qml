@@ -151,6 +151,25 @@ Kirigami.ApplicationWindow {
         onToggled: appSettings.spawnNearCursor = checked
       }
 
+      QQC2.ComboBox {
+        Kirigami.FormData.label: qsTr("Default drag-out mode:")
+        model: [
+          { text: qsTr("Copy files (hold Shift to Move)"), value: "copy" },
+          { text: qsTr("Move files (hold Shift to Copy)"), value: "move" }
+        ]
+        textRole: "text"
+        valueRole: "value"
+        currentIndex: Math.max(0, indexOfValue(appSettings.defaultDragAction))
+        onActivated: appSettings.defaultDragAction = currentValue
+      }
+
+      QQC2.CheckBox {
+        Kirigami.FormData.label: qsTr("Auto-clear:")
+        text: qsTr("Remove staged items automatically after dragging out")
+        checked: appSettings.autoClearAfterDragOut
+        onToggled: appSettings.autoClearAfterDragOut = checked
+      }
+
       QQC2.CheckBox {
         Kirigami.FormData.label: qsTr("Auto-hide:")
         text: qsTr("Hide shelf automatically after dragging items out")

@@ -117,6 +117,44 @@ private Q_SLOTS:
     model.clear();
     QCOMPARE(model.count(), 0);
   }
+
+  void testDragModeResolutionAndPostDragCleanup() {
+    QCOMPARE(ShelfModel::resolveDefaultDropAction(false, false), Qt::CopyAction);
+    QCOMPARE(ShelfModel::resolveDefaultDropAction(false, true), Qt::MoveAction);
+    QCOMPARE(ShelfModel::resolveDefaultDropAction(true, false), Qt::MoveAction);
+    QCOMPARE(ShelfModel::resolveDefaultDropAction(true, true), Qt::CopyAction);
+
+    QTemporaryDir workDir;
+    QVERIFY(workDir.isValid());
+    ShelfModel model(workDir.filePath(QStringLiteral("staging")));
+    QVERIFY(model.addText(QStringLiteral("first")));
+    QVERIFY(model.addText(QStringLiteral("second")));
+    QVERIFY(model.addText(QStringLiteral("third")));
+    QCOMPARE(model.count(), 3);
+
+    // Ignored drop keeps everything
+    model.handleDragCompleted(Qt::IgnoreAction, -1, true);
+    QCOMPARE(model.count(), 3);
+
+    // Copy with autoClear=false keeps everything
+    model.handleDragCompleted(Qt::CopyAction, -1, false);
+    QCOMPARE(model.count(), 3);
+
+    // Copy single item with autoClear=true removes only that item
+    model.handleDragCompleted(Qt::CopyAction, 1, true);
+    QCOMPARE(model.count(), 2);
+    QCOMPARE(model.items().at(0).rawText, QStringLiteral("first"));
+    QCOMPARE(model.items().at(1).rawText, QStringLiteral("third"));
+
+    // Move single item always removes it even with autoClear=false
+    model.handleDragCompleted(Qt::MoveAction, 0, false);
+    QCOMPARE(model.count(), 1);
+    QCOMPARE(model.items().at(0).rawText, QStringLiteral("third"));
+
+    // Copy all with autoClear=true clears remaining items
+    model.handleDragCompleted(Qt::CopyAction, -1, true);
+    QCOMPARE(model.count(), 0);
+  }
 };
 
 QTEST_MAIN(TestShelfModel)

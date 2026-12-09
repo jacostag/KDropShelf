@@ -37,6 +37,11 @@ void AppSettings::load() {
 
   const KConfigGroup shelf = m_config->group(QStringLiteral("Shelf"));
   m_spawnNearCursor = shelf.readEntry(QStringLiteral("SpawnNearCursor"), true);
+  m_defaultDragAction = shelf.readEntry(QStringLiteral("DefaultDragAction"), QStringLiteral("copy"));
+  if (m_defaultDragAction != QStringLiteral("copy") && m_defaultDragAction != QStringLiteral("move")) {
+    m_defaultDragAction = QStringLiteral("copy");
+  }
+  m_autoClearAfterDragOut = shelf.readEntry(QStringLiteral("AutoClearAfterDragOut"), false);
   m_autoHideAfterDragOut = shelf.readEntry(QStringLiteral("AutoHideAfterDragOut"), true);
   m_enableBlur = shelf.readEntry(QStringLiteral("EnableBlur"), true);
   m_pinned = shelf.readEntry(QStringLiteral("Pinned"), false);
@@ -66,6 +71,8 @@ void AppSettings::save() {
 
   KConfigGroup shelf = m_config->group(QStringLiteral("Shelf"));
   shelf.writeEntry(QStringLiteral("SpawnNearCursor"), m_spawnNearCursor);
+  shelf.writeEntry(QStringLiteral("DefaultDragAction"), m_defaultDragAction);
+  shelf.writeEntry(QStringLiteral("AutoClearAfterDragOut"), m_autoClearAfterDragOut);
   shelf.writeEntry(QStringLiteral("AutoHideAfterDragOut"), m_autoHideAfterDragOut);
   shelf.writeEntry(QStringLiteral("EnableBlur"), m_enableBlur);
   shelf.writeEntry(QStringLiteral("Pinned"), m_pinned);
@@ -212,6 +219,27 @@ void AppSettings::setSpawnNearCursor(bool value) {
   Q_EMIT spawnNearCursorChanged();
 }
 
+void AppSettings::setDefaultDragAction(const QString &value) {
+  if (value != QStringLiteral("copy") && value != QStringLiteral("move")) {
+    return;
+  }
+  if (m_defaultDragAction == value) {
+    return;
+  }
+  m_defaultDragAction = value;
+  save();
+  Q_EMIT defaultDragActionChanged();
+}
+
+void AppSettings::setAutoClearAfterDragOut(bool value) {
+  if (m_autoClearAfterDragOut == value) {
+    return;
+  }
+  m_autoClearAfterDragOut = value;
+  save();
+  Q_EMIT autoClearAfterDragOutChanged();
+}
+
 void AppSettings::setAutoHideAfterDragOut(bool value) {
   if (m_autoHideAfterDragOut == value) {
     return;
@@ -305,6 +333,8 @@ void AppSettings::resetDefaults() {
   setEdgeStripWidthPx(10);
   setEdgeHoverDwellMs(260);
   setSpawnNearCursor(true);
+  setDefaultDragAction(QStringLiteral("copy"));
+  setAutoClearAfterDragOut(false);
   setAutoHideAfterDragOut(true);
   setEnableBlur(true);
   setPinned(false);

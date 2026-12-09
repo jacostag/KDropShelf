@@ -24,6 +24,8 @@ class AppSettings : public QObject {
 
   // Shelf Behavior
   Q_PROPERTY(bool spawnNearCursor READ spawnNearCursor WRITE setSpawnNearCursor NOTIFY spawnNearCursorChanged)
+  Q_PROPERTY(QString defaultDragAction READ defaultDragAction WRITE setDefaultDragAction NOTIFY defaultDragActionChanged)
+  Q_PROPERTY(bool autoClearAfterDragOut READ autoClearAfterDragOut WRITE setAutoClearAfterDragOut NOTIFY autoClearAfterDragOutChanged)
   Q_PROPERTY(bool autoHideAfterDragOut READ autoHideAfterDragOut WRITE setAutoHideAfterDragOut NOTIFY autoHideAfterDragOutChanged)
   Q_PROPERTY(bool enableBlur READ enableBlur WRITE setEnableBlur NOTIFY enableBlurChanged)
   Q_PROPERTY(bool pinned READ pinned WRITE setPinned NOTIFY pinnedChanged)
@@ -70,6 +72,12 @@ public:
   bool spawnNearCursor() const { return m_spawnNearCursor; }
   void setSpawnNearCursor(bool value);
 
+  QString defaultDragAction() const { return m_defaultDragAction; }
+  void setDefaultDragAction(const QString &value);
+
+  bool autoClearAfterDragOut() const { return m_autoClearAfterDragOut; }
+  void setAutoClearAfterDragOut(bool value);
+
   bool autoHideAfterDragOut() const { return m_autoHideAfterDragOut; }
   void setAutoHideAfterDragOut(bool value);
 
@@ -108,6 +116,8 @@ Q_SIGNALS:
   void edgeStripWidthPxChanged();
   void edgeHoverDwellMsChanged();
   void spawnNearCursorChanged();
+  void defaultDragActionChanged();
+  void autoClearAfterDragOutChanged();
   void autoHideAfterDragOutChanged();
   void enableBlurChanged();
   void pinnedChanged();
@@ -136,6 +146,8 @@ private:
   int m_edgeStripWidthPx = 10;
   int m_edgeHoverDwellMs = 260;
   bool m_spawnNearCursor = true;
+  QString m_defaultDragAction = QStringLiteral("copy");
+  bool m_autoClearAfterDragOut = false;
   bool m_autoHideAfterDragOut = true;
   bool m_enableBlur = true;
   bool m_pinned = false;

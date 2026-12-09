@@ -94,7 +94,12 @@ ShelfController::ShelfController(AppSettings *settings, ShelfModel *model, QObje
 
   if (m_primaryModel) {
     connect(m_primaryModel, &ShelfModel::countChanged, this, &ShelfController::totalItemCountChanged);
-    connect(m_primaryModel, &ShelfModel::dragFinished, this, [this](bool accepted) {
+    connect(m_primaryModel, &ShelfModel::dragFinished, this, [this](bool accepted, bool wasMove, int singleIndex) {
+      if (accepted && m_primaryModel) {
+        const Qt::DropAction action = wasMove ? Qt::MoveAction : Qt::CopyAction;
+        const bool autoClear = m_settings && m_settings->autoClearAfterDragOut();
+        m_primaryModel->handleDragCompleted(action, singleIndex, autoClear);
+      }
       if (accepted && m_settings && m_settings->autoHideAfterDragOut() && !m_settings->pinned()) {
         hideShelf();
       }
@@ -278,8 +283,13 @@ int ShelfController::createShelf(const QString &title, int sourceShelfId) {
     }
   });
   connect(slotRaw->model, &ShelfModel::countChanged, this, &ShelfController::totalItemCountChanged);
-  connect(slotRaw->model, &ShelfModel::dragFinished, this, [this, newId](bool accepted) {
+  connect(slotRaw->model, &ShelfModel::dragFinished, this, [this, newId](bool accepted, bool wasMove, int singleIndex) {
     if (ShelfSlot *s = findShelf(newId)) {
+      if (accepted && s->model) {
+        const Qt::DropAction action = wasMove ? Qt::MoveAction : Qt::CopyAction;
+        const bool autoClear = m_settings && m_settings->autoClearAfterDragOut();
+        s->model->handleDragCompleted(action, singleIndex, autoClear);
+      }
       if (accepted && m_settings && m_settings->autoHideAfterDragOut() && !s->pinned) {
         if (s->window) {
           s->window->hide();

@@ -7,6 +7,7 @@
 #include <QDrag>
 #include <QFile>
 #include <QFileInfo>
+#include <QGuiApplication>
 #include <QMimeDatabase>
 #include <QPainter>
 #include <QPixmap>
@@ -477,7 +478,27 @@ QMimeData *ShelfModel::buildMimeDataForIndex(int index) const {
   return mime;
 }
 
-void ShelfModel::executeDrag(QMimeData *mimeData, const QString &labelText) {
+Qt::DropAction ShelfModel::resolveDefaultDropAction(bool preferMove, bool shiftHeld) {
+  return (preferMove != shiftHeld) ? Qt::MoveAction : Qt::CopyAction;
+}
+
+void ShelfModel::handleDragCompleted(Qt::DropAction result, int singleIndex, bool autoClear) {
+  if (result == Qt::IgnoreAction) {
+    return;
+  }
+  if (autoClear || result == Qt::MoveAction) {
+    if (singleIndex >= 0) {
+      removeAt(singleIndex);
+    } else {
+      clear();
+    }
+  }
+}
+
+void ShelfModel::executeDrag(QMimeData *mimeData,
+                             const QString &labelText,
+                             Qt::DropAction defaultAction,
+                             int singleIndex) {
   if (!mimeData || m_isDraggingOut) {
     delete mimeData;
     return;
@@ -489,31 +510,38 @@ void ShelfModel::executeDrag(QMimeData *mimeData, const QString &labelText) {
 
   auto *drag = new QDrag(this);
   drag->setMimeData(mimeData);
-  drag->setPixmap(makeDragBadgePixmap(labelText));
+  const QString badge = (defaultAction == Qt::MoveAction)
+                          ? QStringLiteral("Move: %1").arg(labelText)
+                          : labelText;
+  drag->setPixmap(makeDragBadgePixmap(badge));
   drag->setHotSpot(QPoint(20, 22));
 
-  const Qt::DropAction result = drag->exec(Qt::CopyAction | Qt::MoveAction, Qt::CopyAction);
+  const Qt::DropAction result = drag->exec(Qt::CopyAction | Qt::MoveAction, defaultAction);
 
   m_isDraggingOut = false;
   Q_EMIT isDraggingOutChanged();
-  Q_EMIT dragFinished(result != Qt::IgnoreAction);
+  Q_EMIT dragFinished(result != Qt::IgnoreAction, result == Qt::MoveAction, singleIndex);
 }
 
-void ShelfModel::startDragAll() {
+void ShelfModel::startDragAll(bool preferMove) {
   if (m_items.isEmpty()) {
     return;
   }
+  const bool shiftHeld = QGuiApplication::keyboardModifiers().testFlag(Qt::ShiftModifier);
+  const Qt::DropAction defaultAction = resolveDefaultDropAction(preferMove, shiftHeld);
   const QString label = m_items.size() == 1
                           ? m_items.first().name
-                          : QStringLiteral("Drag %1 items").arg(m_items.size());
-  executeDrag(buildMimeDataForAll(), label);
+                          : QStringLiteral("%1 items").arg(m_items.size());
+  executeDrag(buildMimeDataForAll(), label, defaultAction, -1);
 }
 
-void ShelfModel::startDragSingle(int index) {
+void ShelfModel::startDragSingle(int index, bool preferMove) {
   if (index < 0 || index >= m_items.size()) {
     return;
   }
-  executeDrag(buildMimeDataForIndex(index), m_items.at(index).name);
+  const bool shiftHeld = QGuiApplication::keyboardModifiers().testFlag(Qt::ShiftModifier);
+  const Qt::DropAction defaultAction = resolveDefaultDropAction(preferMove, shiftHeld);
+  executeDrag(buildMimeDataForIndex(index), m_items.at(index).name, defaultAction, index);
 }
 
 QString ShelfModel::formatByteSize(qint64 bytes) {

@@ -68,13 +68,15 @@ public:
   Q_INVOKABLE void removeAt(int index);
   Q_INVOKABLE void clear();
 
-  Q_INVOKABLE void startDragAll();
-  Q_INVOKABLE void startDragSingle(int index);
+  Q_INVOKABLE void startDragAll(bool preferMove = false);
+  Q_INVOKABLE void startDragSingle(int index, bool preferMove = false);
 
   QStringList materializeAllToLocalPaths();
   QMimeData *buildMimeDataForAll() const;
   QMimeData *buildMimeDataForIndex(int index) const;
+  void handleDragCompleted(Qt::DropAction result, int singleIndex, bool autoClear);
 
+  static Qt::DropAction resolveDefaultDropAction(bool preferMove, bool shiftHeld);
   static QString formatByteSize(qint64 bytes);
 
 Q_SIGNALS:
@@ -82,14 +84,14 @@ Q_SIGNALS:
   void totalSizeBytesChanged();
   void isDraggingOutChanged();
   void dragStarted();
-  void dragFinished(bool accepted);
+  void dragFinished(bool accepted, bool wasMove, int singleIndex);
 
 private:
   bool containsKey(const QString &dedupeKey) const;
   bool appendItem(ShelfItem item);
   QString ensureTempDir();
   QString materializeItem(ShelfItem &item);
-  void executeDrag(QMimeData *mimeData, const QString &labelText);
+  void executeDrag(QMimeData *mimeData, const QString &labelText, Qt::DropAction defaultAction, int singleIndex);
 
   QVector<ShelfItem> m_items;
   QString m_tempDirPath;

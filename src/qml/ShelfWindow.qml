@@ -20,6 +20,7 @@ Window {
   property var actions: actionEngine
   property bool localPinned: false
   readonly property bool effectivePinned: isSecondary ? localPinned : appSettings.pinned
+  readonly property bool moveMode: appSettings.defaultDragAction === "move"
   property bool editingTitle: false
   property bool expandedList: false
   property string toastText: ""
@@ -380,7 +381,7 @@ Window {
                 const dy = mouse.y - pressY
                 if ((dx * dx + dy * dy) > 64) {
                   dragStarted = true
-                  shelfWindow.model.startDragAll()
+                  shelfWindow.model.startDragAll(shelfWindow.moveMode)
                 }
               }
             }
@@ -471,7 +472,7 @@ Window {
             spacing: 5
             delegate: ItemDelegate {
               width: itemListView.width
-              onDragRequested: function(rowIndex) { shelfWindow.model.startDragSingle(rowIndex) }
+              onDragRequested: function(rowIndex) { shelfWindow.model.startDragSingle(rowIndex, shelfWindow.moveMode) }
               onOpenRequested: function(rowIndex) { shelfWindow.actions.openItem(rowIndex) }
               onRemoveRequested: function(rowIndex) { shelfWindow.model.removeAt(rowIndex) }
             }
@@ -567,6 +568,20 @@ Window {
           }
 
           Item { Layout.fillWidth: true }
+
+          QQC2.ToolButton {
+            icon.name: shelfWindow.moveMode ? "edit-cut" : "edit-copy"
+            text: shelfWindow.moveMode ? qsTr("Move") : qsTr("Copy")
+            display: QQC2.AbstractButton.TextBesideIcon
+            checkable: true
+            checked: shelfWindow.moveMode
+            font.pixelSize: 10
+            QQC2.ToolTip.visible: hovered
+            QQC2.ToolTip.text: shelfWindow.moveMode
+              ? qsTr("Drag-out mode: Move (hold Shift to Copy)")
+              : qsTr("Drag-out mode: Copy (hold Shift to Move)")
+            onToggled: appSettings.defaultDragAction = checked ? "move" : "copy"
+          }
 
           QQC2.ToolButton {
             icon.name: "edit-clear-all"
