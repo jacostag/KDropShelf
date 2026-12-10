@@ -19,6 +19,10 @@ rm -f "${HOME}/.config/systemd/user/kdropshelf.service"
 rm -f "${HOME}/.local/share/applications/org.kde.kdropshelf.desktop"
 rm -f "${HOME}/.local/share/kio/servicemenus/kdropshelf-servicemenu.desktop"
 rm -rf "${HOME}/.local/share/kwin/scripts/kdropshelf-shake"
+rm -rf "${HOME}/.local/share/plasma/plasmoids/org.kde.kdropshelf.applet"
+rm -f "${HOME}/.local/share/icons/breeze/status/22/kdropshelf-tray-"*.svg
+rm -f "${HOME}/.local/share/icons/breeze-dark/status/22/kdropshelf-tray-"*.svg
+rm -f "${HOME}/.local/share/icons/hicolor/scalable/status/kdropshelf-tray-"*.svg
 
 systemctl --user daemon-reload 2>/dev/null || true
 echo "==> KDropShelf uninstalled."

@@ -95,6 +95,16 @@ qt_add_qml_module(kdropshelf
     src/qml/ItemDelegate.qml
 )
 
+qt_add_resources(kdropshelf "tray_icons"
+  PREFIX "/icons"
+  BASE "assets/icons"
+  FILES
+    assets/icons/breeze/status/22/kdropshelf-tray-active.svg
+    assets/icons/breeze/status/22/kdropshelf-tray-idle.svg
+    assets/icons/breeze-dark/status/22/kdropshelf-tray-active.svg
+    assets/icons/breeze-dark/status/22/kdropshelf-tray-idle.svg
+)
+
 target_link_libraries(kdropshelf PRIVATE
   kdropshelf_core
 )
@@ -121,6 +131,9 @@ install(DIRECTORY kwin/kdropshelf-shake
 )
 install(DIRECTORY plasmoid/org.kde.kdropshelf.applet
   DESTINATION ${KDE_INSTALL_DATADIR}/plasma/plasmoids
+)
+install(DIRECTORY assets/icons/
+  DESTINATION ${KDE_INSTALL_ICONDIR}
 )
 
 if(BUILD_TESTING)

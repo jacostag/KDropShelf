@@ -8,7 +8,11 @@
 #include <KStatusNotifierItem>
 
 #include <QAction>
+#include <QGuiApplication>
+#include <QIcon>
 #include <QMenu>
+#include <QPalette>
+#include <QStyleHints>
 
 TrayManager::TrayManager(ShelfController *controller,
                          ShelfModel *model,
@@ -22,7 +26,6 @@ TrayManager::TrayManager(ShelfController *controller,
 {
   m_sni->setCategory(KStatusNotifierItem::ApplicationStatus);
   m_sni->setStatus(KStatusNotifierItem::Active);
-  m_sni->setIconByName(QStringLiteral("folder-drag-accept"));
   m_sni->setTitle(QStringLiteral("KDropShelf"));
   m_sni->setStandardActionsEnabled(true);
 
@@ -81,33 +84,61 @@ TrayManager::TrayManager(ShelfController *controller,
   m_sni->setContextMenu(menu);
 
   if (m_model) {
-    connect(m_model, &ShelfModel::countChanged, this, &TrayManager::updateToolTip);
+    connect(m_model, &ShelfModel::countChanged, this, &TrayManager::updateTrayAppearance);
   }
   if (m_controller) {
-    connect(m_controller, &ShelfController::shelfCountChanged, this, &TrayManager::updateToolTip);
-    connect(m_controller, &ShelfController::totalItemCountChanged, this, &TrayManager::updateToolTip);
+    connect(m_controller, &ShelfController::shelfVisibleChanged, this, &TrayManager::updateTrayAppearance);
+    connect(m_controller, &ShelfController::shelfCountChanged, this, &TrayManager::updateTrayAppearance);
+    connect(m_controller, &ShelfController::totalItemCountChanged, this, &TrayManager::updateTrayAppearance);
   }
-  updateToolTip();
+  if (QGuiApplication *app = qobject_cast<QGuiApplication *>(QCoreApplication::instance())) {
+    connect(app->styleHints(), &QStyleHints::colorSchemeChanged, this, &TrayManager::updateTrayAppearance);
+  }
+  updateTrayAppearance();
 }
 
-void TrayManager::updateToolTip() {
+void TrayManager::updateTrayAppearance() {
   const int shelves = m_controller ? m_controller->shelfCount() : 1;
   const int totalCount = m_controller ? m_controller->totalItemCount() : (m_model ? m_model->count() : 0);
+  const bool shelfVisible = m_controller && m_controller->shelfVisible();
+  const bool isActive = (totalCount > 0) || shelfVisible;
+
+  const QString iconName = isActive
+                             ? QStringLiteral("kdropshelf-tray-active")
+                             : QStringLiteral("kdropshelf-tray-idle");
+
+  if (QIcon::hasThemeIcon(iconName)) {
+    m_sni->setIconByName(iconName);
+  } else {
+    bool isDark = false;
+    if (const auto *app = qobject_cast<QGuiApplication *>(QCoreApplication::instance())) {
+      const Qt::ColorScheme scheme = app->styleHints()->colorScheme();
+      if (scheme == Qt::ColorScheme::Dark) {
+        isDark = true;
+      } else if (scheme == Qt::ColorScheme::Unknown) {
+        isDark = app->palette().color(QPalette::Window).lightness() < 128;
+      }
+    }
+    const QString themeFolder = isDark ? QStringLiteral("breeze-dark") : QStringLiteral("breeze");
+    const QString qrcPath = QStringLiteral(":/icons/%1/status/22/%2.svg").arg(themeFolder, iconName);
+    m_sni->setIconByPixmap(QIcon(qrcPath));
+  }
+
   if (totalCount == 0 && shelves <= 1) {
     m_sni->setToolTip(
-      QStringLiteral("folder-drag-accept"),
+      iconName,
       QStringLiteral("KDropShelf"),
       i18n("Shelf is empty — click to toggle")
     );
   } else if (shelves > 1) {
     m_sni->setToolTip(
-      QStringLiteral("folder-drag-accept"),
+      iconName,
       QStringLiteral("KDropShelf"),
       i18np("%1 item staged across %2 shelves", "%1 items staged across %2 shelves", totalCount, shelves)
     );
   } else {
     m_sni->setToolTip(
-      QStringLiteral("folder-drag-accept"),
+      iconName,
       QStringLiteral("KDropShelf"),
       i18np("%1 item staged (%2)", "%1 items staged (%2)", totalCount, m_model->formattedTotalSize())
     );

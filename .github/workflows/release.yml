@@ -88,6 +88,8 @@ jobs:
           rm -rf "${PREFIX}/share/plasma/plasmoids/org.kde.kdropshelf.applet"
           cp -a "${SCRIPT_DIR}/usr/share/plasma/plasmoids/org.kde.kdropshelf.applet" \
             "${PREFIX}/share/plasma/plasmoids/org.kde.kdropshelf.applet"
+          mkdir -p "${PREFIX}/share/icons"
+          cp -a "${SCRIPT_DIR}/usr/share/icons/." "${PREFIX}/share/icons/"
           echo "Installed KDropShelf to ${PREFIX}"
           EOF
           chmod +x bundle-scripts/install.sh
@@ -102,6 +104,9 @@ jobs:
             "${PREFIX}/share/kio/servicemenus/kdropshelf-servicemenu.desktop"
           rm -rf "${PREFIX}/share/kwin/scripts/kdropshelf-shake" \
             "${PREFIX}/share/plasma/plasmoids/org.kde.kdropshelf.applet"
+          rm -f "${PREFIX}/share/icons/breeze/status/22/kdropshelf-tray-"*.svg \
+            "${PREFIX}/share/icons/breeze-dark/status/22/kdropshelf-tray-"*.svg \
+            "${PREFIX}/share/icons/hicolor/scalable/status/kdropshelf-tray-"*.svg
           echo "Uninstalled KDropShelf from ${PREFIX}"
           EOF
           chmod +x bundle-scripts/uninstall.sh

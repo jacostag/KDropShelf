@@ -17,7 +17,7 @@ public:
                        QObject *parent = nullptr);
 
 private:
-  void updateToolTip();
+  void updateTrayAppearance();
 
   ShelfController *m_controller = nullptr;
   ShelfModel *m_model = nullptr;
