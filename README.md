@@ -2,6 +2,14 @@
 
 A native **Dropover-style floating drag-and-drop staging shelf** built for **KDE Plasma 6 Wayland** using **C++20**, **Qt 6**, **Kirigami 6**, **LayerShellQt**, **KGlobalAccel**, **KWindowEffects**, **KStatusNotifierItem**, **Plasma 6 Plasmoid**, and **KWin 6 scripting**.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/demo_dark.gif">
+    <source media="(prefers-color-scheme: light)" srcset="assets/screenshots/demo.gif">
+    <img alt="KDropShelf Demo — Shake cursor, drop files, Quick Look, drag out" src="assets/screenshots/demo.gif" width="720">
+  </picture>
+</p>
+
 ## Screenshots
 
 | Empty Shelf | Stacked Deck View | Expanded Item List |
