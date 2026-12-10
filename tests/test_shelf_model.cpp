@@ -175,6 +175,51 @@ private Q_SLOTS:
     // Empty/whitespace edit should be rejected
     QVERIFY(!model.updateTextAt(0, QStringLiteral("   ")));
   }
+
+  void testMultiSelectAndDragSubset() {
+    QTemporaryDir workDir;
+    QVERIFY(workDir.isValid());
+    ShelfModel model(workDir.filePath(QStringLiteral("staging")));
+
+    QVERIFY(model.addText(QStringLiteral("Item A")));
+    QVERIFY(model.addText(QStringLiteral("Item B")));
+    QVERIFY(model.addText(QStringLiteral("Item C")));
+    QVERIFY(model.addText(QStringLiteral("Item D")));
+    QCOMPARE(model.selectedCount(), 0);
+    QCOMPARE(model.effectiveTargetIndices(), QVector<int>({0, 1, 2, 3}));
+
+    // Single select + Ctrl-toggle
+    model.selectSingle(0);
+    QCOMPARE(model.selectedCount(), 1);
+    QVERIFY(model.isSelected(0));
+    model.toggleSelect(2);
+    QCOMPARE(model.selectedCount(), 2);
+    QCOMPARE(model.selectedIndices(), QVector<int>({0, 2}));
+    QCOMPARE(model.effectiveTargetIndices(), QVector<int>({0, 2}));
+
+    // Build MIME data for selected subset
+    std::unique_ptr<QMimeData> subsetMime(model.buildMimeDataForIndices(model.selectedIndices()));
+    QCOMPARE(subsetMime->text(), QStringLiteral("Item A\nItem C"));
+
+    // Shift-range select from anchor (2) to 3
+    model.selectRange(3);
+    QCOMPARE(model.selectedIndices(), QVector<int>({2, 3}));
+
+    // Select all & clear
+    model.selectAll();
+    QCOMPARE(model.selectedCount(), 4);
+    model.clearSelection();
+    QCOMPARE(model.selectedCount(), 0);
+
+    // Move-drag on selected subset (-2) removes only selected items
+    model.selectSingle(1);
+    model.toggleSelect(3);
+    model.handleDragCompleted(Qt::MoveAction, -2, false);
+    QCOMPARE(model.count(), 2);
+    QCOMPARE(model.selectedCount(), 0);
+    QCOMPARE(model.rawTextAt(0), QStringLiteral("Item A"));
+    QCOMPARE(model.rawTextAt(1), QStringLiteral("Item C"));
+  }
 };
 
 QTEST_MAIN(TestShelfModel)

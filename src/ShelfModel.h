@@ -4,6 +4,7 @@
 #include <QImage>
 #include <QJsonArray>
 #include <QMimeData>
+#include <QSet>
 #include <QUrl>
 #include <QVector>
 
@@ -26,6 +27,7 @@ struct ShelfItem {
 class ShelfModel : public QAbstractListModel {
   Q_OBJECT
   Q_PROPERTY(int count READ count NOTIFY countChanged)
+  Q_PROPERTY(int selectedCount READ selectedCount NOTIFY selectionChanged)
   Q_PROPERTY(bool hasImages READ hasImages NOTIFY countChanged)
   Q_PROPERTY(qint64 totalSizeBytes READ totalSizeBytes NOTIFY totalSizeBytesChanged)
   Q_PROPERTY(QString formattedTotalSize READ formattedTotalSize NOTIFY totalSizeBytesChanged)
@@ -45,6 +47,7 @@ public:
     FormattedSizeRole,
     HasThumbnailRole,
     ThumbnailUrlRole,
+    SelectedRole,
   };
 
   explicit ShelfModel(const QString &tempBaseDir = QString(), QObject *parent = nullptr);
@@ -55,6 +58,7 @@ public:
   QHash<int, QByteArray> roleNames() const override;
 
   int count() const { return m_items.size(); }
+  int selectedCount() const { return m_selectedIndices.size(); }
   bool hasImages() const;
   qint64 totalSizeBytes() const;
   QString formattedTotalSize() const;
@@ -75,10 +79,23 @@ public:
   Q_INVOKABLE void removeAt(int index);
   Q_INVOKABLE void clear();
 
+  Q_INVOKABLE bool isSelected(int index) const;
+  Q_INVOKABLE void selectSingle(int index);
+  Q_INVOKABLE void toggleSelect(int index);
+  Q_INVOKABLE void selectRange(int index);
+  Q_INVOKABLE void selectAll();
+  Q_INVOKABLE void clearSelection();
+  Q_INVOKABLE void removeSelected();
+
   Q_INVOKABLE void startDragAll(bool preferMove = false);
   Q_INVOKABLE void startDragSingle(int index, bool preferMove = false);
+  Q_INVOKABLE void startDragSelected(bool preferMove = false);
 
+  QVector<int> selectedIndices() const;
+  QVector<int> effectiveTargetIndices() const;
   QStringList materializeAllToLocalPaths();
+  QStringList materializeEffectiveToLocalPaths();
+  QMimeData *buildMimeDataForIndices(const QVector<int> &indices) const;
   QMimeData *buildMimeDataForAll() const;
   QMimeData *buildMimeDataForIndex(int index) const;
   void handleDragCompleted(Qt::DropAction result, int singleIndex, bool autoClear);
@@ -90,6 +107,7 @@ public:
 
 Q_SIGNALS:
   void countChanged();
+  void selectionChanged();
   void totalSizeBytesChanged();
   void isDraggingOutChanged();
   void dragStarted();
@@ -103,6 +121,8 @@ private:
   void executeDrag(QMimeData *mimeData, const QString &labelText, Qt::DropAction defaultAction, int singleIndex);
 
   QVector<ShelfItem> m_items;
+  QSet<int> m_selectedIndices;
+  int m_selectionAnchor = -1;
   QString m_tempDirPath;
   bool m_isDraggingOut = false;
   static int s_globalNextId;

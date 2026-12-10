@@ -114,6 +114,8 @@ QVariant ShelfModel::data(const QModelIndex &index, int role) const {
       return item.hasThumbnail
                ? QStringLiteral("image://shelfthumb/%1").arg(item.id)
                : QString();
+    case SelectedRole:
+      return m_selectedIndices.contains(index.row());
     default:
       return {};
   }
@@ -133,6 +135,7 @@ QHash<int, QByteArray> ShelfModel::roleNames() const {
     {FormattedSizeRole, "formattedSize"},
     {HasThumbnailRole, "hasThumbnail"},
     {ThumbnailUrlRole, "thumbnailUrl"},
+    {SelectedRole, "selected"},
   };
 }
 
@@ -469,6 +472,27 @@ void ShelfModel::removeAt(int index) {
     QFile::remove(item.tempMaterializedPath);
   }
 
+  if (!m_selectedIndices.isEmpty()) {
+    QSet<int> shifted;
+    for (int idx : m_selectedIndices) {
+      if (idx < index) {
+        shifted.insert(idx);
+      } else if (idx > index) {
+        shifted.insert(idx - 1);
+      }
+    }
+    const bool changed = (shifted != m_selectedIndices);
+    m_selectedIndices = shifted;
+    if (m_selectionAnchor == index) {
+      m_selectionAnchor = m_items.isEmpty() ? -1 : qMin(index, static_cast<int>(m_items.size()) - 1);
+    } else if (m_selectionAnchor > index) {
+      --m_selectionAnchor;
+    }
+    if (changed) {
+      Q_EMIT selectionChanged();
+    }
+  }
+
   Q_EMIT countChanged();
   Q_EMIT totalSizeBytesChanged();
 }
@@ -478,6 +502,7 @@ void ShelfModel::clear() {
     return;
   }
 
+  const bool hadSelection = !m_selectedIndices.isEmpty();
   beginResetModel();
   for (const ShelfItem &item : m_items) {
     if (item.isTempFile && !item.localPath.isEmpty()) {
@@ -488,10 +513,135 @@ void ShelfModel::clear() {
     }
   }
   m_items.clear();
+  m_selectedIndices.clear();
+  m_selectionAnchor = -1;
   endResetModel();
 
+  if (hadSelection) {
+    Q_EMIT selectionChanged();
+  }
   Q_EMIT countChanged();
   Q_EMIT totalSizeBytesChanged();
+}
+
+bool ShelfModel::isSelected(int index) const {
+  return m_selectedIndices.contains(index);
+}
+
+void ShelfModel::selectSingle(int index) {
+  if (index < 0 || index >= m_items.size()) {
+    clearSelection();
+    return;
+  }
+  if (m_selectedIndices.size() == 1 && m_selectedIndices.contains(index)) {
+    m_selectionAnchor = index;
+    return;
+  }
+  m_selectedIndices.clear();
+  m_selectedIndices.insert(index);
+  m_selectionAnchor = index;
+  if (!m_items.isEmpty()) {
+    Q_EMIT dataChanged(this->index(0, 0), this->index(m_items.size() - 1, 0), {SelectedRole});
+  }
+  Q_EMIT selectionChanged();
+}
+
+void ShelfModel::toggleSelect(int index) {
+  if (index < 0 || index >= m_items.size()) {
+    return;
+  }
+  if (m_selectedIndices.contains(index)) {
+    m_selectedIndices.remove(index);
+  } else {
+    m_selectedIndices.insert(index);
+  }
+  m_selectionAnchor = index;
+  const QModelIndex modelIdx = this->index(index, 0);
+  Q_EMIT dataChanged(modelIdx, modelIdx, {SelectedRole});
+  Q_EMIT selectionChanged();
+}
+
+void ShelfModel::selectRange(int index) {
+  if (index < 0 || index >= m_items.size()) {
+    return;
+  }
+  const int anchor = (m_selectionAnchor >= 0 && m_selectionAnchor < m_items.size())
+                       ? m_selectionAnchor
+                       : index;
+  const int lo = qMin(anchor, index);
+  const int hi = qMax(anchor, index);
+  m_selectedIndices.clear();
+  for (int i = lo; i <= hi; ++i) {
+    m_selectedIndices.insert(i);
+  }
+  m_selectionAnchor = anchor;
+  if (!m_items.isEmpty()) {
+    Q_EMIT dataChanged(this->index(0, 0), this->index(m_items.size() - 1, 0), {SelectedRole});
+  }
+  Q_EMIT selectionChanged();
+}
+
+void ShelfModel::selectAll() {
+  if (m_items.isEmpty()) {
+    return;
+  }
+  if (m_selectedIndices.size() == m_items.size()) {
+    return;
+  }
+  m_selectedIndices.clear();
+  for (int i = 0; i < m_items.size(); ++i) {
+    m_selectedIndices.insert(i);
+  }
+  m_selectionAnchor = 0;
+  Q_EMIT dataChanged(this->index(0, 0), this->index(m_items.size() - 1, 0), {SelectedRole});
+  Q_EMIT selectionChanged();
+}
+
+void ShelfModel::clearSelection() {
+  if (m_selectedIndices.isEmpty()) {
+    m_selectionAnchor = -1;
+    return;
+  }
+  m_selectedIndices.clear();
+  m_selectionAnchor = -1;
+  if (!m_items.isEmpty()) {
+    Q_EMIT dataChanged(this->index(0, 0), this->index(m_items.size() - 1, 0), {SelectedRole});
+  }
+  Q_EMIT selectionChanged();
+}
+
+void ShelfModel::removeSelected() {
+  const QVector<int> sorted = selectedIndices();
+  if (sorted.isEmpty()) {
+    return;
+  }
+  for (int i = sorted.size() - 1; i >= 0; --i) {
+    removeAt(sorted.at(i));
+  }
+}
+
+QVector<int> ShelfModel::selectedIndices() const {
+  QVector<int> sorted;
+  sorted.reserve(m_selectedIndices.size());
+  for (int idx : m_selectedIndices) {
+    if (idx >= 0 && idx < m_items.size()) {
+      sorted.push_back(idx);
+    }
+  }
+  std::sort(sorted.begin(), sorted.end());
+  return sorted;
+}
+
+QVector<int> ShelfModel::effectiveTargetIndices() const {
+  if (!m_selectedIndices.isEmpty()) {
+    return selectedIndices();
+  }
+  QVector<int> all;
+  all.reserve(m_items.size());
+  for (int i = 0; i < m_items.size(); ++i) {
+    all.push_back(i);
+  }
+  return all;
 }
 
 QString ShelfModel::materializeItem(ShelfItem &item) {
@@ -543,12 +693,29 @@ QStringList ShelfModel::materializeAllToLocalPaths() {
   return paths;
 }
 
-QMimeData *ShelfModel::buildMimeDataForAll() const {
+QStringList ShelfModel::materializeEffectiveToLocalPaths() {
+  const QVector<int> indices = effectiveTargetIndices();
+  QStringList paths;
+  paths.reserve(indices.size());
+  for (int idx : indices) {
+    const QString path = materializeItem(m_items[idx]);
+    if (!path.isEmpty()) {
+      paths.push_back(path);
+    }
+  }
+  return paths;
+}
+
+QMimeData *ShelfModel::buildMimeDataForIndices(const QVector<int> &indices) const {
   auto *mime = new QMimeData();
   QList<QUrl> urls;
   QStringList textLines;
 
-  for (const ShelfItem &item : m_items) {
+  for (int idx : indices) {
+    if (idx < 0 || idx >= m_items.size()) {
+      continue;
+    }
+    const ShelfItem &item = m_items.at(idx);
     if (!item.localPath.isEmpty()) {
       urls.push_back(QUrl::fromLocalFile(item.localPath));
       textLines.push_back(item.localPath);
@@ -567,6 +734,15 @@ QMimeData *ShelfModel::buildMimeDataForAll() const {
     mime->setText(textLines.join(QLatin1Char('\n')));
   }
   return mime;
+}
+
+QMimeData *ShelfModel::buildMimeDataForAll() const {
+  QVector<int> all;
+  all.reserve(m_items.size());
+  for (int i = 0; i < m_items.size(); ++i) {
+    all.push_back(i);
+  }
+  return buildMimeDataForIndices(all);
 }
 
 QMimeData *ShelfModel::buildMimeDataForIndex(int index) const {
@@ -600,6 +776,8 @@ void ShelfModel::handleDragCompleted(Qt::DropAction result, int singleIndex, boo
   if (autoClear || result == Qt::MoveAction) {
     if (singleIndex >= 0) {
       removeAt(singleIndex);
+    } else if (singleIndex == -2) {
+      removeSelected();
     } else {
       clear();
     }
@@ -653,6 +831,22 @@ void ShelfModel::startDragSingle(int index, bool preferMove) {
   const bool shiftHeld = QGuiApplication::keyboardModifiers().testFlag(Qt::ShiftModifier);
   const Qt::DropAction defaultAction = resolveDefaultDropAction(preferMove, shiftHeld);
   executeDrag(buildMimeDataForIndex(index), m_items.at(index).name, defaultAction, index);
+}
+
+void ShelfModel::startDragSelected(bool preferMove) {
+  const QVector<int> sel = selectedIndices();
+  if (sel.isEmpty()) {
+    startDragAll(preferMove);
+    return;
+  }
+  if (sel.size() == 1) {
+    startDragSingle(sel.first(), preferMove);
+    return;
+  }
+  const bool shiftHeld = QGuiApplication::keyboardModifiers().testFlag(Qt::ShiftModifier);
+  const Qt::DropAction defaultAction = resolveDefaultDropAction(preferMove, shiftHeld);
+  const QString label = QStringLiteral("%1 selected items").arg(sel.size());
+  executeDrag(buildMimeDataForIndices(sel), label, defaultAction, -2);
 }
 
 QJsonArray ShelfModel::toJson(const QString &blobDir) const {

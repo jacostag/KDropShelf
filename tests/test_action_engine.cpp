@@ -479,6 +479,46 @@ private Q_SLOTS:
     QCOMPARE(model.count(), 3);
     QCOMPARE(model.items().at(2).localPath, singlePdf);
   }
+
+  void testActionsRespectSelection() {
+    QTemporaryDir workDir;
+    QVERIFY(workDir.isValid());
+
+    const QString f1 = workDir.filePath(QStringLiteral("a.txt"));
+    const QString f2 = workDir.filePath(QStringLiteral("b.txt"));
+    const QString f3 = workDir.filePath(QStringLiteral("c.txt"));
+    for (const QString &p : {f1, f2, f3}) {
+      QFile f(p);
+      QVERIFY(f.open(QIODevice::WriteOnly));
+      f.write("data");
+      f.close();
+    }
+
+    AppSettings settings(workDir.filePath(QStringLiteral("testrc")), false);
+    settings.setPathCopyFormat(QStringLiteral("newline"));
+
+    ShelfModel model(workDir.filePath(QStringLiteral("staging")));
+    QCOMPARE(model.addUrls({
+      QUrl::fromLocalFile(f1),
+      QUrl::fromLocalFile(f2),
+      QUrl::fromLocalFile(f3)
+    }), 3);
+
+    // Select only indices 0 and 2
+    model.selectSingle(0);
+    model.toggleSelect(2);
+    QCOMPARE(model.selectedCount(), 2);
+
+    ActionEngine engine(&model, &settings);
+    engine.copyPaths();
+    QClipboard *cb = QGuiApplication::clipboard();
+    QVERIFY(cb != nullptr);
+    QCOMPARE(cb->text(), QStringLiteral("%1\n%2").arg(f1, f3));
+
+    // Materialize effective paths returns only the 2 selected files
+    const QStringList eff = model.materializeEffectiveToLocalPaths();
+    QCOMPARE(eff, QStringList({f1, f3}));
+  }
 };
 
 QTEST_MAIN(TestActionEngine)

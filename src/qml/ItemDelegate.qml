@@ -15,7 +15,7 @@ Rectangle {
   required property string thumbnailUrl
   property bool selected: false
 
-  signal clicked(int rowIndex)
+  signal clicked(int rowIndex, int modifiers)
   signal previewRequested(int rowIndex)
   signal dragRequested(int rowIndex)
   signal openRequested(int rowIndex)
@@ -60,8 +60,8 @@ Rectangle {
       }
     }
 
-    onClicked: {
-      delegateRoot.clicked(delegateRoot.index)
+    onClicked: function(mouse) {
+      delegateRoot.clicked(delegateRoot.index, mouse.modifiers)
     }
 
     onDoubleClicked: {

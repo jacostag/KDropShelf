@@ -176,7 +176,7 @@ void ActionEngine::createArchive(const QString &formatOverride) {
     return;
   }
 
-  const QStringList paths = m_model->materializeAllToLocalPaths();
+  const QStringList paths = m_model->materializeEffectiveToLocalPaths();
   if (paths.isEmpty()) {
     Q_EMIT toastMessage(QStringLiteral("No archivable items on shelf"), true);
     return;
@@ -320,8 +320,15 @@ void ActionEngine::copyPaths() {
     return;
   }
 
+  const QVector<int> targetIndices = m_model->effectiveTargetIndices();
+  QVector<ShelfItem> targetItems;
+  targetItems.reserve(targetIndices.size());
+  for (int idx : targetIndices) {
+    targetItems.push_back(m_model->items().at(idx));
+  }
+
   const QString format = m_settings ? m_settings->pathCopyFormat() : QStringLiteral("newline");
-  const QString formatted = formatPaths(m_model->items(), format);
+  const QString formatted = formatPaths(targetItems, format);
   if (formatted.isEmpty()) {
     Q_EMIT toastMessage(QStringLiteral("No paths available"), true);
     return;
@@ -331,7 +338,7 @@ void ActionEngine::copyPaths() {
     markInternalClipboardWrite();
     cb->setText(formatted);
     Q_EMIT toastMessage(
-      QStringLiteral("Copied %1 path(s)").arg(m_model->count()),
+      QStringLiteral("Copied %1 path(s)").arg(targetItems.size()),
       false
     );
   }
@@ -467,7 +474,7 @@ void ActionEngine::shareViaKdeConnect(const QString &deviceId) {
     }
   }
 
-  const QStringList paths = m_model->materializeAllToLocalPaths();
+  const QStringList paths = m_model->materializeEffectiveToLocalPaths();
   if (paths.isEmpty()) {
     Q_EMIT toastMessage(QStringLiteral("No shareable files on shelf"), true);
     return;
@@ -566,7 +573,7 @@ int ActionEngine::processImages(const QString &operation, int targetIndex) {
       indices.push_back(targetIndex);
     }
   } else {
-    for (int i = 0; i < m_model->count(); ++i) {
+    for (int i : m_model->effectiveTargetIndices()) {
       if (m_model->items().at(i).kind == QStringLiteral("image")) {
         indices.push_back(i);
       }
@@ -718,7 +725,7 @@ QString ActionEngine::combineImagesToPdf(int targetIndex) {
       indices.push_back(targetIndex);
     }
   } else {
-    for (int i = 0; i < m_model->count(); ++i) {
+    for (int i : m_model->effectiveTargetIndices()) {
       if (m_model->items().at(i).kind == QStringLiteral("image")) {
         indices.push_back(i);
       }
@@ -983,7 +990,7 @@ bool ActionEngine::startLanShare() {
     return false;
   }
 
-  const QStringList paths = m_model->materializeAllToLocalPaths();
+  const QStringList paths = m_model->materializeEffectiveToLocalPaths();
   if (paths.isEmpty() || !m_lanServer->start(paths)) {
     Q_EMIT toastMessage(QStringLiteral("Could not start LAN share server"), true);
     return false;
@@ -1062,7 +1069,7 @@ void ActionEngine::executeCustomCommand(const QString &actionLabel, const QStrin
     return;
   }
 
-  const QStringList paths = m_model->materializeAllToLocalPaths();
+  const QStringList paths = m_model->materializeEffectiveToLocalPaths();
   if (paths.isEmpty()) {
     Q_EMIT toastMessage(QStringLiteral("No files available for custom action"), true);
     return;

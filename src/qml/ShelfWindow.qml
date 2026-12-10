@@ -14,6 +14,7 @@ Window {
       : ((editingSnippetIndex >= 0 || renamingActive)
         ? 356
         : (expandedList ? Math.min(460, Math.max(220, 118 + shelfWindow.model.count * 53)) : 276))))
+    + (expandedList && shelfWindow.model.selectedCount > 0 && !overlayActive ? 30 : 0)
     + (toastText.length > 0 ? 34 : 0)
   visible: false
   color: "transparent"
@@ -35,6 +36,11 @@ Window {
   property var previewData: ({})
   readonly property bool overlayActive: editingSnippetIndex >= 0 || renamingActive || previewIndex >= 0 || shelfWindow.actions.lanShareActive
   property bool expandedList: false
+  onExpandedListChanged: {
+    if (!expandedList && shelfWindow.model) {
+      shelfWindow.model.clearSelection()
+    }
+  }
   property int selectedIndex: -1
   property string toastText: ""
   property bool toastIsError: false
@@ -267,6 +273,8 @@ Window {
           shelfWindow.previewData = ({})
         } else if (shelfWindow.actions.lanShareActive) {
           shelfWindow.actions.stopLanShare()
+        } else if (shelfWindow.model.selectedCount > 0) {
+          shelfWindow.model.clearSelection()
         } else {
           shelfController.hideShelfFor(shelfWindow.shelfId)
         }
@@ -311,8 +319,19 @@ Window {
         return
       }
 
+      if (ctrl && event.key === Qt.Key_A) {
+        if (shelfWindow.model.count > 0) {
+          shelfWindow.expandedList = true
+          shelfWindow.model.selectAll()
+        }
+        event.accepted = true
+        return
+      }
+
       if (ctrl && event.key === Qt.Key_C) {
-        if (shelfWindow.expandedList && shelfWindow.selectedIndex >= 0 && shelfWindow.selectedIndex < shelfWindow.model.count) {
+        if (shelfWindow.model.selectedCount > 1) {
+          shelfWindow.actions.copyPaths()
+        } else if (shelfWindow.expandedList && shelfWindow.selectedIndex >= 0 && shelfWindow.selectedIndex < shelfWindow.model.count) {
           shelfWindow.actions.copyItem(shelfWindow.selectedIndex)
         } else if (shelfWindow.model.count > 0) {
           shelfWindow.actions.copyPaths()
@@ -380,6 +399,8 @@ Window {
       if (event.key === Qt.Key_Delete || event.key === Qt.Key_Backspace) {
         if (ctrl && shift && shelfWindow.model.count > 0) {
           shelfWindow.model.clear()
+        } else if (shelfWindow.expandedList && shelfWindow.model.selectedCount > 0) {
+          shelfWindow.model.removeSelected()
         } else if (shelfWindow.expandedList && shelfWindow.selectedIndex >= 0 && shelfWindow.selectedIndex < shelfWindow.model.count) {
           shelfWindow.model.removeAt(shelfWindow.selectedIndex)
         }
@@ -754,38 +775,107 @@ Window {
           }
         }
 
-        // Expandable Item List View
-        QQC2.ScrollView {
+        // Expandable Item List View (with optional Multi-Select Bar)
+        ColumnLayout {
           anchors.fill: parent
           visible: shelfWindow.model.count > 0 && shelfWindow.expandedList && !shelfWindow.overlayActive
-          clip: true
+          spacing: 5
 
-          ListView {
-            id: itemListView
-            model: shelfWindow.model
-            spacing: 5
-            delegate: ItemDelegate {
-              width: itemListView.width
-              selected: index === shelfWindow.selectedIndex
-              onClicked: function(rowIndex) {
-                shelfWindow.selectedIndex = rowIndex
-                card.forceActiveFocus()
+          Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 25
+            visible: shelfWindow.model.selectedCount > 0
+            radius: 6
+            color: Qt.rgba(Kirigami.Theme.highlightColor.r, Kirigami.Theme.highlightColor.g, Kirigami.Theme.highlightColor.b, 0.16)
+            border.width: 1
+            border.color: Qt.rgba(Kirigami.Theme.highlightColor.r, Kirigami.Theme.highlightColor.g, Kirigami.Theme.highlightColor.b, 0.45)
+
+            RowLayout {
+              anchors.fill: parent
+              anchors.leftMargin: 8
+              anchors.rightMargin: 4
+              spacing: 4
+
+              QQC2.Label {
+                Layout.fillWidth: true
+                text: qsTr("%1 of %2 selected • actions apply to selection")
+                  .arg(shelfWindow.model.selectedCount)
+                  .arg(shelfWindow.model.count)
+                font.pixelSize: 10
+                font.weight: Font.DemiBold
+                elide: Text.ElideRight
+                color: Kirigami.Theme.textColor
               }
-              onPreviewRequested: function(rowIndex) {
-                shelfWindow.openPreview(rowIndex)
+
+              QQC2.ToolButton {
+                visible: shelfWindow.model.selectedCount < shelfWindow.model.count
+                text: qsTr("All")
+                flat: true
+                font.pixelSize: 10
+                implicitHeight: 20
+                onClicked: shelfWindow.model.selectAll()
               }
-              onDragRequested: function(rowIndex) { shelfWindow.model.startDragSingle(rowIndex, shelfWindow.moveMode) }
-              onOpenRequested: function(rowIndex) { shelfWindow.actions.openItem(rowIndex) }
-              onEditRequested: function(rowIndex) {
-                snippetEditorArea.text = shelfWindow.model.rawTextAt(rowIndex)
-                shelfWindow.editingSnippetIndex = rowIndex
-                snippetEditorArea.forceActiveFocus()
+
+              QQC2.ToolButton {
+                icon.name: "window-close"
+                display: QQC2.AbstractButton.IconOnly
+                flat: true
+                implicitWidth: 20
+                implicitHeight: 20
+                QQC2.ToolTip.visible: hovered
+                QQC2.ToolTip.text: qsTr("Clear selection (Esc)")
+                onClicked: shelfWindow.model.clearSelection()
               }
-              onImageActionRequested: function(rowIndex) {
-                imageToolsMenu.targetIndex = rowIndex
-                imageToolsMenu.popup()
+            }
+          }
+
+          QQC2.ScrollView {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            clip: true
+
+            ListView {
+              id: itemListView
+              model: shelfWindow.model
+              spacing: 5
+              delegate: ItemDelegate {
+                width: itemListView.width
+                selected: model.selected || (shelfWindow.model.selectedCount === 0 && index === shelfWindow.selectedIndex)
+                onClicked: function(rowIndex, modifiers) {
+                  const ctrl = (modifiers & Qt.ControlModifier) !== 0
+                  const shift = (modifiers & Qt.ShiftModifier) !== 0
+                  if (ctrl) {
+                    shelfWindow.model.toggleSelect(rowIndex)
+                  } else if (shift) {
+                    shelfWindow.model.selectRange(rowIndex)
+                  } else {
+                    shelfWindow.model.selectSingle(rowIndex)
+                  }
+                  shelfWindow.selectedIndex = rowIndex
+                  card.forceActiveFocus()
+                }
+                onPreviewRequested: function(rowIndex) {
+                  shelfWindow.openPreview(rowIndex)
+                }
+                onDragRequested: function(rowIndex) {
+                  if (shelfWindow.model.isSelected(rowIndex) && shelfWindow.model.selectedCount > 1) {
+                    shelfWindow.model.startDragSelected(shelfWindow.moveMode)
+                  } else {
+                    shelfWindow.model.startDragSingle(rowIndex, shelfWindow.moveMode)
+                  }
+                }
+                onOpenRequested: function(rowIndex) { shelfWindow.actions.openItem(rowIndex) }
+                onEditRequested: function(rowIndex) {
+                  snippetEditorArea.text = shelfWindow.model.rawTextAt(rowIndex)
+                  shelfWindow.editingSnippetIndex = rowIndex
+                  snippetEditorArea.forceActiveFocus()
+                }
+                onImageActionRequested: function(rowIndex) {
+                  imageToolsMenu.targetIndex = rowIndex
+                  imageToolsMenu.popup()
+                }
+                onRemoveRequested: function(rowIndex) { shelfWindow.model.removeAt(rowIndex) }
               }
-              onRemoveRequested: function(rowIndex) { shelfWindow.model.removeAt(rowIndex) }
             }
           }
         }
