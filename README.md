@@ -6,11 +6,11 @@ A native **Dropover-style floating drag-and-drop staging shelf** built for **KDE
 
 | Empty Shelf | Stacked Deck View | Expanded Item List |
 | :---: | :---: | :---: |
-| ![Empty Shelf](assets/screenshots/shelf_empty.png) | ![Stacked Deck View](assets/screenshots/shelf_deck.png) | ![Expanded Item List](assets/screenshots/shelf_list.png) |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/shelf_empty_dark.png"><source media="(prefers-color-scheme: light)" srcset="assets/screenshots/shelf_empty.png"><img alt="Empty Shelf" src="assets/screenshots/shelf_empty.png"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/shelf_deck_dark.png"><source media="(prefers-color-scheme: light)" srcset="assets/screenshots/shelf_deck.png"><img alt="Stacked Deck View" src="assets/screenshots/shelf_deck.png"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/shelf_list_dark.png"><source media="(prefers-color-scheme: light)" srcset="assets/screenshots/shelf_list.png"><img alt="Expanded Item List" src="assets/screenshots/shelf_list.png"></picture> |
 
 | Quick Inline Preview (Spacebar) | LAN HTTP QR Share | Kirigami 6 Settings |
 | :---: | :---: | :---: |
-| ![Quick Inline Preview](assets/screenshots/shelf_preview.png) | ![LAN HTTP QR Share](assets/screenshots/shelf_lan_share.png) | ![Kirigami 6 Settings](assets/screenshots/settings.png) |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/shelf_preview_dark.png"><source media="(prefers-color-scheme: light)" srcset="assets/screenshots/shelf_preview.png"><img alt="Quick Inline Preview" src="assets/screenshots/shelf_preview.png"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/shelf_lan_share_dark.png"><source media="(prefers-color-scheme: light)" srcset="assets/screenshots/shelf_lan_share.png"><img alt="LAN HTTP QR Share" src="assets/screenshots/shelf_lan_share.png"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/settings_dark.png"><source media="(prefers-color-scheme: light)" srcset="assets/screenshots/settings.png"><img alt="Kirigami 6 Settings" src="assets/screenshots/settings.png"></picture> |
 
 ## Features
 
