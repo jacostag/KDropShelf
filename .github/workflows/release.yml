@@ -47,7 +47,7 @@ jobs:
             qt6-base qt6-declarative layer-shell-qt \
             kglobalaccel ki18n kcoreaddons kconfig \
             kwindowsystem kstatusnotifieritem kirigami \
-            tar zstd zip
+            qqc2-desktop-style tar zstd zip
 
       - name: Configure, build, and test
         run: |
@@ -57,6 +57,7 @@ jobs:
             -DBUILD_TESTING=ON
           cmake --build build
           ctest --test-dir build --output-on-failure
+          QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software ./build/bin/kdropshelf --smoke-test
 
       - name: Create Precompiled Binary Bundle and Universal Tarball
         env:

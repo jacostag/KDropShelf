@@ -1,0 +1,48 @@
+name: CI Build & Tests
+
+on:
+  pull_request:
+  push:
+    branches-ignore: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Build, Unit Tests & QML Smoke Test (Arch Linux)
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install build and QML runtime dependencies
+        run: |
+          pacman -Syu --noconfirm --needed \
+            base-devel cmake ninja extra-cmake-modules \
+            qt6-base qt6-declarative layer-shell-qt \
+            kglobalaccel ki18n kcoreaddons kconfig \
+            kwindowsystem kstatusnotifieritem kirigami \
+            qqc2-desktop-style tar zstd zip
+
+      - name: Configure and build
+        run: |
+          cmake -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/usr \
+            -DBUILD_TESTING=ON
+          cmake --build build
+
+      - name: Run unit tests (ctest)
+        run: |
+          ctest --test-dir build --output-on-failure
+
+      - name: Run offscreen QML smoke test
+        run: |
+          QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software ./build/bin/kdropshelf --smoke-test
