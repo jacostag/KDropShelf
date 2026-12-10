@@ -47,6 +47,7 @@ public:
                                          const QString &extension = QStringLiteral("txt"),
                                          const QString &textOverride = QString());
   Q_INVOKABLE int processImages(const QString &operation, int targetIndex = -1);
+  Q_INVOKABLE QString combineImagesToPdf(int targetIndex = -1);
   Q_INVOKABLE QString previewBatchRename(const QString &prefix,
                                          const QString &suffix,
                                          bool sequential,

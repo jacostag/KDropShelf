@@ -233,6 +233,14 @@ Window {
       icon.name: "security-high"
       onTriggered: shelfWindow.actions.processImages("strip-exif", imageToolsMenu.targetIndex)
     }
+
+    QQC2.MenuSeparator {}
+
+    QQC2.MenuItem {
+      text: imageToolsMenu.targetIndex >= 0 ? qsTr("Export Image as PDF") : qsTr("Combine Images to PDF")
+      icon.name: "application-pdf"
+      onTriggered: shelfWindow.actions.combineImagesToPdf(imageToolsMenu.targetIndex)
+    }
   }
 
   Rectangle {

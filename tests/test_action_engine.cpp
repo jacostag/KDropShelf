@@ -423,6 +423,62 @@ private Q_SLOTS:
       QVERIFY(!reloaded.hasEnabledCustomActions());
     }
   }
+
+  void testCombineImagesToPdf() {
+    QTemporaryDir workDir;
+    QVERIFY(workDir.isValid());
+
+    const QString widePath = workDir.filePath(QStringLiteral("slide-wide.png"));
+    QImage wide(640, 320, QImage::Format_RGB32);
+    wide.fill(Qt::darkBlue);
+    QVERIFY(wide.save(widePath, "PNG"));
+
+    const QString tallPath = workDir.filePath(QStringLiteral("page-tall.png"));
+    QImage tall(320, 640, QImage::Format_RGB32);
+    tall.fill(Qt::darkGreen);
+    QVERIFY(tall.save(tallPath, "PNG"));
+
+    const QString txtPath = workDir.filePath(QStringLiteral("notes.txt"));
+    QFile tf(txtPath);
+    QVERIFY(tf.open(QIODevice::WriteOnly));
+    tf.write("keep me");
+    tf.close();
+
+    AppSettings settings(workDir.filePath(QStringLiteral("testrc")), false);
+    ShelfModel model(workDir.filePath(QStringLiteral("staging")));
+    QCOMPARE(model.addUrls({
+      QUrl::fromLocalFile(widePath),
+      QUrl::fromLocalFile(txtPath),
+      QUrl::fromLocalFile(tallPath)
+    }), 3);
+
+    ActionEngine engine(&model, &settings);
+
+    // Combine all staged images into one PDF, leaving non-image items intact
+    const QString combinedPdf = engine.combineImagesToPdf(-1);
+    QVERIFY(!combinedPdf.isEmpty());
+    QVERIFY(QFileInfo::exists(combinedPdf));
+    QVERIFY(combinedPdf.endsWith(QStringLiteral(".pdf")));
+    {
+      QFile pf(combinedPdf);
+      QVERIFY(pf.open(QIODevice::ReadOnly));
+      QVERIFY(pf.read(5).startsWith("%PDF-"));
+    }
+
+    QCOMPARE(model.count(), 2);
+    QCOMPARE(model.items().at(0).localPath, combinedPdf);
+    QCOMPARE(model.items().at(1).localPath, txtPath);
+    QVERIFY(!model.hasImages());
+
+    // Single-image export replaces just that image with <baseName>.pdf
+    QCOMPARE(model.addUrls({QUrl::fromLocalFile(widePath)}), 1);
+    QCOMPARE(model.count(), 3);
+    const QString singlePdf = engine.combineImagesToPdf(2);
+    QVERIFY(QFileInfo::exists(singlePdf));
+    QCOMPARE(QFileInfo(singlePdf).fileName(), QStringLiteral("slide-wide.pdf"));
+    QCOMPARE(model.count(), 3);
+    QCOMPARE(model.items().at(2).localPath, singlePdf);
+  }
 };
 
 QTEST_MAIN(TestActionEngine)
