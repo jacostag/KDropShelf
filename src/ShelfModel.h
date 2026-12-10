@@ -28,6 +28,7 @@ class ShelfModel : public QAbstractListModel {
   Q_OBJECT
   Q_PROPERTY(int count READ count NOTIFY countChanged)
   Q_PROPERTY(int selectedCount READ selectedCount NOTIFY selectionChanged)
+  Q_PROPERTY(bool canUndo READ canUndo NOTIFY undoAvailableChanged)
   Q_PROPERTY(bool hasImages READ hasImages NOTIFY countChanged)
   Q_PROPERTY(qint64 totalSizeBytes READ totalSizeBytes NOTIFY totalSizeBytesChanged)
   Q_PROPERTY(QString formattedTotalSize READ formattedTotalSize NOTIFY totalSizeBytesChanged)
@@ -59,6 +60,7 @@ public:
 
   int count() const { return m_items.size(); }
   int selectedCount() const { return m_selectedIndices.size(); }
+  bool canUndo() const { return !m_undoSnapshot.isEmpty(); }
   bool hasImages() const;
   qint64 totalSizeBytes() const;
   QString formattedTotalSize() const;
@@ -78,6 +80,7 @@ public:
   bool replaceItemWithTempFile(int index, const QString &filePath);
   Q_INVOKABLE void removeAt(int index);
   Q_INVOKABLE void clear();
+  Q_INVOKABLE bool undoLastRemoval();
 
   Q_INVOKABLE bool isSelected(int index) const;
   Q_INVOKABLE void selectSingle(int index);
@@ -108,6 +111,8 @@ public:
 Q_SIGNALS:
   void countChanged();
   void selectionChanged();
+  void undoAvailableChanged();
+  void itemsRemovedForUndo(int removedCount, bool wasClear);
   void totalSizeBytesChanged();
   void isDraggingOutChanged();
   void dragStarted();
@@ -116,11 +121,15 @@ Q_SIGNALS:
 private:
   bool containsKey(const QString &dedupeKey) const;
   bool appendItem(ShelfItem item);
+  void removeAtInternal(int index, bool captureUndo);
+  void captureUndoSnapshot();
+  void discardUndoSnapshot();
   QString ensureTempDir();
   QString materializeItem(ShelfItem &item);
   void executeDrag(QMimeData *mimeData, const QString &labelText, Qt::DropAction defaultAction, int singleIndex);
 
   QVector<ShelfItem> m_items;
+  QVector<ShelfItem> m_undoSnapshot;
   QSet<int> m_selectedIndices;
   int m_selectionAnchor = -1;
   QString m_tempDirPath;

@@ -23,7 +23,8 @@ KDropShelf is a native KDE Plasma 6 Wayland floating drag-and-drop staging shelf
 - Freely repositionable by dragging its header bar (or empty drop area when no items are staged) with frame-synced `LayerShellQt::Window::setMargins` + surface commits; remembers its custom position when hiding and re-showing via shortcut or tray.
 - Pinnable (disables auto-hide) and optional auto-hide after outbound drag completes.
 - Native Breeze/Kirigami 6 styling with frosted translucency and KWin blur-behind (`KWindowEffects::enableBlurBehind`), compact stacked-card deck view + expandable item list.
-- Full keyboard navigation when focused (yielding to inline text inputs): `Ctrl+V` paste, `Ctrl+C` copy selected/all, `Ctrl+A` select all, `Up`/`Down` list navigation with highlight, `Enter` activate/expand, `Delete` remove selected (`Ctrl+Shift+Delete` clear all), `Tab`/`Ctrl+L` toggle list, `Ctrl+N` new shelf, and `Esc` clear selection, dismiss overlay, or hide shelf.
+- Full keyboard navigation when focused (yielding to inline text inputs): `Ctrl+V` paste, `Ctrl+C` copy selected/all, `Ctrl+A` select all, `Ctrl+Z` undo last Clear/Remove, `Up`/`Down` list navigation with highlight, `Enter` activate/expand, `Delete` remove selected (`Ctrl+Shift+Delete` clear all), `Tab`/`Ctrl+L` toggle list, `Ctrl+N` new shelf, and `Esc` clear selection, dismiss overlay, or hide shelf.
+- 1-step in-memory Undo for Clear Shelf and Remove item(s): preserves temporary staged files safely until restored via `Ctrl+Z` or the 6-second Undo toast button, or cleaned up when overwritten/exited.
 - Multi-select in Expanded List: `Ctrl+Click` toggles items, `Shift+Click` selects ranges, and a compact `"N selected"` pill shows active scope; when 1+ items are selected, dragging a selected row and bottom-bar actions (Archive, Copy Paths, LAN Share, KDE Connect, Image/PDF tools, Custom Actions) act strictly on the selected subset.
 
 ### 2.3 Item Staging & Lifecycle

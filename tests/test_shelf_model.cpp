@@ -4,6 +4,7 @@
 #include <QFile>
 #include <QImage>
 #include <QMimeData>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QUrl>
@@ -219,6 +220,58 @@ private Q_SLOTS:
     QCOMPARE(model.selectedCount(), 0);
     QCOMPARE(model.rawTextAt(0), QStringLiteral("Item A"));
     QCOMPARE(model.rawTextAt(1), QStringLiteral("Item C"));
+  }
+
+  void testUndoClearAndRemove() {
+    QTemporaryDir workDir;
+    QVERIFY(workDir.isValid());
+    ShelfModel model(workDir.filePath(QStringLiteral("staging")));
+
+    const QString realFile = workDir.filePath(QStringLiteral("doc.txt"));
+    {
+      QFile f(realFile);
+      QVERIFY(f.open(QIODevice::WriteOnly));
+      f.write("hello");
+    }
+    QImage clipImg(64, 64, QImage::Format_RGB32);
+    clipImg.fill(Qt::darkCyan);
+
+    QCOMPARE(model.addUrls({QUrl::fromLocalFile(realFile)}), 1);
+    QVERIFY(model.addText(QStringLiteral("Keep snippet")));
+    QVERIFY(model.addImage(clipImg, QStringLiteral("clip.png")));
+    QCOMPARE(model.count(), 3);
+    const QString tempImgPath = model.items().at(2).localPath;
+    QVERIFY(QFile::exists(tempImgPath));
+
+    QSignalSpy undoSpy(&model, &ShelfModel::itemsRemovedForUndo);
+
+    // Clear all -> temp image preserved for 1-step undo
+    model.clear();
+    QCOMPARE(model.count(), 0);
+    QVERIFY(model.canUndo());
+    QCOMPARE(undoSpy.count(), 1);
+    QCOMPARE(undoSpy.at(0).at(0).toInt(), 3);
+    QCOMPARE(undoSpy.at(0).at(1).toBool(), true);
+    QVERIFY(QFile::exists(tempImgPath));
+
+    // Undo restores all 3 items in original order
+    QVERIFY(model.undoLastRemoval());
+    QCOMPARE(model.count(), 3);
+    QVERIFY(!model.canUndo());
+    QCOMPARE(model.items().at(0).localPath, realFile);
+    QCOMPARE(model.rawTextAt(1), QStringLiteral("Keep snippet"));
+    QCOMPARE(model.items().at(2).localPath, tempImgPath);
+    QVERIFY(QFile::exists(tempImgPath));
+
+    // Multi-selected removeSelected() restores in one undo step
+    model.selectSingle(0);
+    model.toggleSelect(2);
+    model.removeSelected();
+    QCOMPARE(model.count(), 1);
+    QVERIFY(model.canUndo());
+    QVERIFY(model.undoLastRemoval());
+    QCOMPARE(model.count(), 3);
+    QVERIFY(!model.canUndo());
   }
 };
 

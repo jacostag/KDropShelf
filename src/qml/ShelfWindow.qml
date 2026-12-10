@@ -44,6 +44,7 @@ Window {
   property int selectedIndex: -1
   property string toastText: ""
   property bool toastIsError: false
+  property bool toastCanUndo: false
 
   function openPreview(idx) {
     if (idx < 0 || idx >= shelfWindow.model.count) {
@@ -101,6 +102,21 @@ Window {
     }
   }
 
+  Shortcut {
+    sequences: [StandardKey.Undo]
+    context: Qt.WindowShortcut
+    enabled: !shelfWindow.editingTitle && shelfWindow.editingSnippetIndex < 0 && !shelfWindow.renamingActive && shelfWindow.model.canUndo
+    onActivated: {
+      if (shelfWindow.model.undoLastRemoval()) {
+        shelfWindow.toastCanUndo = false
+        shelfWindow.toastText = qsTr("Restored")
+        shelfWindow.toastIsError = false
+        toastTimer.interval = 2200
+        toastTimer.restart()
+      }
+    }
+  }
+
   Behavior on height {
     NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
   }
@@ -121,13 +137,24 @@ Window {
         }
       }
     }
+    function onItemsRemovedForUndo(removedCount, wasClear) {
+      shelfWindow.toastText = wasClear
+        ? qsTr("Cleared %1 item(s)").arg(removedCount)
+        : qsTr("Removed %1 item(s)").arg(removedCount)
+      shelfWindow.toastIsError = false
+      shelfWindow.toastCanUndo = true
+      toastTimer.interval = 6000
+      toastTimer.restart()
+    }
   }
 
   Connections {
     target: shelfWindow.actions
     function onToastMessage(message, isError) {
+      shelfWindow.toastCanUndo = false
       shelfWindow.toastText = message
       shelfWindow.toastIsError = isError
+      toastTimer.interval = 2800
       toastTimer.restart()
     }
   }
@@ -135,7 +162,10 @@ Window {
   Timer {
     id: toastTimer
     interval: 2800
-    onTriggered: shelfWindow.toastText = ""
+    onTriggered: {
+      shelfWindow.toastText = ""
+      shelfWindow.toastCanUndo = false
+    }
   }
 
   QQC2.Menu {
@@ -1302,15 +1332,38 @@ Window {
           ? Qt.rgba(Kirigami.Theme.negativeTextColor.r, Kirigami.Theme.negativeTextColor.g, Kirigami.Theme.negativeTextColor.b, 0.22)
           : Qt.rgba(Kirigami.Theme.positiveTextColor.r, Kirigami.Theme.positiveTextColor.g, Kirigami.Theme.positiveTextColor.b, 0.22)
 
-        QQC2.Label {
+        RowLayout {
           anchors.fill: parent
           anchors.leftMargin: 8
-          anchors.rightMargin: 8
-          verticalAlignment: Text.AlignVCenter
-          text: shelfWindow.toastText
-          font.pixelSize: 11
-          elide: Text.ElideRight
-          color: Kirigami.Theme.textColor
+          anchors.rightMargin: 4
+          spacing: 6
+
+          QQC2.Label {
+            Layout.fillWidth: true
+            verticalAlignment: Text.AlignVCenter
+            text: shelfWindow.toastText
+            font.pixelSize: 11
+            elide: Text.ElideRight
+            color: Kirigami.Theme.textColor
+          }
+
+          QQC2.ToolButton {
+            visible: shelfWindow.toastCanUndo && shelfWindow.model.canUndo
+            text: qsTr("Undo")
+            flat: true
+            font.pixelSize: 11
+            font.bold: true
+            implicitHeight: 22
+            onClicked: {
+              if (shelfWindow.model.undoLastRemoval()) {
+                shelfWindow.toastCanUndo = false
+                shelfWindow.toastText = qsTr("Restored")
+                shelfWindow.toastIsError = false
+                toastTimer.interval = 2200
+                toastTimer.restart()
+              }
+            }
+          }
         }
       }
 

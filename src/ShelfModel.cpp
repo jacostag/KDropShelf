@@ -66,6 +66,7 @@ ShelfModel::ShelfModel(const QString &tempBaseDir, QObject *parent)
 }
 
 ShelfModel::~ShelfModel() {
+  discardUndoSnapshot();
   if (!m_tempDirPath.isEmpty()) {
     QDir dir(m_tempDirPath);
     if (dir.exists()) {
@@ -455,22 +456,77 @@ bool ShelfModel::replaceItemWithTempFile(int index, const QString &filePath) {
   return true;
 }
 
-void ShelfModel::removeAt(int index) {
+void ShelfModel::discardUndoSnapshot() {
+  if (m_undoSnapshot.isEmpty()) {
+    return;
+  }
+
+  QSet<QString> livePaths;
+  for (const ShelfItem &live : m_items) {
+    if (!live.localPath.isEmpty()) {
+      livePaths.insert(live.localPath);
+    }
+    if (!live.tempMaterializedPath.isEmpty()) {
+      livePaths.insert(live.tempMaterializedPath);
+    }
+  }
+
+  for (const ShelfItem &old : m_undoSnapshot) {
+    if (old.isTempFile && !old.localPath.isEmpty() && !livePaths.contains(old.localPath)) {
+      QFile::remove(old.localPath);
+    }
+    if (!old.tempMaterializedPath.isEmpty() && !livePaths.contains(old.tempMaterializedPath)) {
+      QFile::remove(old.tempMaterializedPath);
+    }
+  }
+
+  m_undoSnapshot.clear();
+  Q_EMIT undoAvailableChanged();
+}
+
+void ShelfModel::captureUndoSnapshot() {
+  if (m_items.isEmpty()) {
+    return;
+  }
+  const bool hadUndo = !m_undoSnapshot.isEmpty();
+  if (hadUndo) {
+    // Discard any temp files from the previous snapshot that are not in m_items.
+    QSet<QString> livePaths;
+    for (const ShelfItem &live : m_items) {
+      if (!live.localPath.isEmpty()) {
+        livePaths.insert(live.localPath);
+      }
+      if (!live.tempMaterializedPath.isEmpty()) {
+        livePaths.insert(live.tempMaterializedPath);
+      }
+    }
+    for (const ShelfItem &old : m_undoSnapshot) {
+      if (old.isTempFile && !old.localPath.isEmpty() && !livePaths.contains(old.localPath)) {
+        QFile::remove(old.localPath);
+      }
+      if (!old.tempMaterializedPath.isEmpty() && !livePaths.contains(old.tempMaterializedPath)) {
+        QFile::remove(old.tempMaterializedPath);
+      }
+    }
+  }
+  m_undoSnapshot = m_items;
+  if (!hadUndo) {
+    Q_EMIT undoAvailableChanged();
+  }
+}
+
+void ShelfModel::removeAtInternal(int index, bool captureUndo) {
   if (index < 0 || index >= m_items.size()) {
     return;
   }
 
-  const ShelfItem item = m_items.at(index);
+  if (captureUndo) {
+    captureUndoSnapshot();
+  }
+
   beginRemoveRows(QModelIndex(), index, index);
   m_items.removeAt(index);
   endRemoveRows();
-
-  if (item.isTempFile && !item.localPath.isEmpty()) {
-    QFile::remove(item.localPath);
-  }
-  if (!item.tempMaterializedPath.isEmpty()) {
-    QFile::remove(item.tempMaterializedPath);
-  }
 
   if (!m_selectedIndices.isEmpty()) {
     QSet<int> shifted;
@@ -495,6 +551,13 @@ void ShelfModel::removeAt(int index) {
 
   Q_EMIT countChanged();
   Q_EMIT totalSizeBytesChanged();
+  if (captureUndo) {
+    Q_EMIT itemsRemovedForUndo(1, false);
+  }
+}
+
+void ShelfModel::removeAt(int index) {
+  removeAtInternal(index, true);
 }
 
 void ShelfModel::clear() {
@@ -502,16 +565,11 @@ void ShelfModel::clear() {
     return;
   }
 
+  const int removedCount = m_items.size();
+  captureUndoSnapshot();
+
   const bool hadSelection = !m_selectedIndices.isEmpty();
   beginResetModel();
-  for (const ShelfItem &item : m_items) {
-    if (item.isTempFile && !item.localPath.isEmpty()) {
-      QFile::remove(item.localPath);
-    }
-    if (!item.tempMaterializedPath.isEmpty()) {
-      QFile::remove(item.tempMaterializedPath);
-    }
-  }
   m_items.clear();
   m_selectedIndices.clear();
   m_selectionAnchor = -1;
@@ -522,6 +580,42 @@ void ShelfModel::clear() {
   }
   Q_EMIT countChanged();
   Q_EMIT totalSizeBytesChanged();
+  Q_EMIT itemsRemovedForUndo(removedCount, true);
+}
+
+bool ShelfModel::undoLastRemoval() {
+  if (m_undoSnapshot.isEmpty()) {
+    return false;
+  }
+
+  QVector<ShelfItem> restored = m_undoSnapshot;
+  // Preserve any newly added non-duplicate items dropped after the clear/remove.
+  QSet<QString> restoredKeys;
+  for (const ShelfItem &it : restored) {
+    restoredKeys.insert(it.dedupeKey);
+  }
+  for (const ShelfItem &cur : m_items) {
+    if (!restoredKeys.contains(cur.dedupeKey)) {
+      restored.push_back(cur);
+      restoredKeys.insert(cur.dedupeKey);
+    }
+  }
+
+  const bool hadSelection = !m_selectedIndices.isEmpty();
+  beginResetModel();
+  m_items = std::move(restored);
+  m_undoSnapshot.clear();
+  m_selectedIndices.clear();
+  m_selectionAnchor = -1;
+  endResetModel();
+
+  if (hadSelection) {
+    Q_EMIT selectionChanged();
+  }
+  Q_EMIT undoAvailableChanged();
+  Q_EMIT countChanged();
+  Q_EMIT totalSizeBytesChanged();
+  return true;
 }
 
 bool ShelfModel::isSelected(int index) const {
@@ -615,9 +709,11 @@ void ShelfModel::removeSelected() {
   if (sorted.isEmpty()) {
     return;
   }
+  captureUndoSnapshot();
   for (int i = sorted.size() - 1; i >= 0; --i) {
-    removeAt(sorted.at(i));
+    removeAtInternal(sorted.at(i), false);
   }
+  Q_EMIT itemsRemovedForUndo(sorted.size(), false);
 }
 
 QVector<int> ShelfModel::selectedIndices() const {
