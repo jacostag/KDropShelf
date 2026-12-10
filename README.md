@@ -184,3 +184,7 @@ qdbus6 org.kde.kdropshelf /Shelf org.kde.kdropshelf.Shelf.Toggle
 ## Credits
 
 Built with the help of **AI Google Gemini**.
+
+## License
+
+Licensed under the **GNU General Public License v3.0 or later** ([GPL-3.0-or-later](LICENSE)).
