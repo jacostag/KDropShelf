@@ -240,6 +240,10 @@ jobs:
           /usr/share/kio/servicemenus/kdropshelf-servicemenu.desktop
           /usr/share/kwin/scripts/kdropshelf-shake
           /usr/share/plasma/plasmoids/org.kde.kdropshelf.applet
+          /usr/share/icons/breeze/status/22/kdropshelf-tray-*.svg
+          /usr/share/icons/breeze-dark/status/22/kdropshelf-tray-*.svg
+          /usr/share/icons/hicolor/scalable/status/kdropshelf-tray-*.svg
+          /usr/share/icons/hicolor/scalable/apps/kdropshelf.svg
           EOF
           rpmbuild --define "_topdir ${PWD}/rpmbuild" -bb rpmbuild/SPECS/kdropshelf.spec
           cp rpmbuild/RPMS/x86_64/kdropshelf-*.rpm out/
