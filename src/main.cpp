@@ -18,6 +18,7 @@
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
 #include <QDBusInterface>
+#include <QIcon>
 #include <QKeySequence>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
@@ -95,12 +96,16 @@ int main(int argc, char *argv[]) {
   KAboutData aboutData(
     QStringLiteral("kdropshelf"),
     i18n("KDropShelf"),
-    QStringLiteral("0.1.3"),
+    QStringLiteral("0.1.4"),
     i18n("Dropover-style floating drag-and-drop shelf for KDE Plasma 6 Wayland"),
     KAboutLicense::GPL_V3
   );
   KAboutData::setApplicationData(aboutData);
   QGuiApplication::setDesktopFileName(QStringLiteral("org.kde.kdropshelf"));
+  app.setWindowIcon(QIcon::fromTheme(
+    QStringLiteral("kdropshelf"),
+    QIcon(QStringLiteral(":/icons/hicolor/scalable/apps/kdropshelf.svg"))
+  ));
 
   if (qEnvironmentVariableIsEmpty("QT_QUICK_CONTROLS_STYLE")) {
     QQuickStyle::setStyle(QStringLiteral("org.kde.desktop"));

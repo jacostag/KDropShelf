@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <!-- Signature Plasma blue-to-teal backdrop gradient -->
+    <linearGradient id="bgGrad" x1="12" y1="8" x2="116" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1b6ec2"/>
+      <stop offset="52%" stop-color="#2d94d6"/>
+      <stop offset="100%" stop-color="#1dc4b2"/>
+    </linearGradient>
+
+    <!-- Subtle top sheen -->
+    <linearGradient id="sheenGrad" x1="64" y1="8" x2="64" y2="74" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.0"/>
+    </linearGradient>
+
+    <!-- Floating card gradient -->
+    <linearGradient id="cardGrad" x1="40" y1="24" x2="88" y2="76" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#e8f3fb"/>
+    </linearGradient>
+
+    <!-- Shelf cradle gradient -->
+    <linearGradient id="trayGrad" x1="26" y1="74" x2="102" y2="106" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.96"/>
+      <stop offset="100%" stop-color="#dff1fa" stop-opacity="0.92"/>
+    </linearGradient>
+
+    <!-- Soft drop shadow filter -->
+    <filter id="softShadow" x="-15%" y="-15%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#0b2847" flood-opacity="0.28"/>
+    </filter>
+    <filter id="cardShadow" x="-20%" y="-20%" width="140%" height="145%">
+      <feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#0b2847" flood-opacity="0.24"/>
+    </filter>
+    <clipPath id="tileClip">
+      <rect x="8" y="8" width="112" height="112" rx="26"/>
+    </clipPath>
+  </defs>
+
+  <!-- Outer rounded squircle tile -->
+  <rect x="8" y="8" width="112" height="112" rx="26" fill="url(#bgGrad)"/>
+  <!-- Subtle ambient highlight circle (clipped cleanly to tile) -->
+  <g clip-path="url(#tileClip)">
+    <circle cx="96" cy="30" r="34" fill="#ffffff" fill-opacity="0.12"/>
+    <!-- Top glass sheen -->
+    <rect x="8" y="8" width="112" height="58" rx="26" fill="url(#sheenGrad)"/>
+  </g>
+  <!-- Crisp 1.5px inner rim -->
+  <rect x="9" y="9" width="110" height="110" rx="25" fill="none" stroke="#ffffff" stroke-opacity="0.26" stroke-width="1.8"/>
+
+  <!-- Back tilted stacked card (left) -->
+  <g transform="rotate(-9 64 56)">
+    <rect x="38" y="25" width="46" height="44" rx="10" fill="#ffffff" fill-opacity="0.45"/>
+  </g>
+  <!-- Back tilted stacked card (right) -->
+  <g transform="rotate(8 64 56)">
+    <rect x="44" y="26" width="46" height="44" rx="10" fill="#ffffff" fill-opacity="0.55"/>
+  </g>
+
+  <!-- Front floating staged card -->
+  <g filter="url(#cardShadow)">
+    <rect x="40" y="23" width="48" height="48" rx="11" fill="url(#cardGrad)"/>
+    <!-- Crisp downward drop arrow inside card -->
+    <path d="M 64 34 L 64 58 M 54.5 49.5 L 64 59 L 73.5 49.5"
+          fill="none" stroke="#1b6ec2" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <!-- Open floating drop-shelf cradle at bottom -->
+  <g filter="url(#softShadow)">
+    <path d="M 26 73
+             A 5 5 0 0 1 31 68
+             L 33 68
+             A 5 5 0 0 1 38 73
+             L 38 86
+             A 6 6 0 0 0 44 92
+             L 84 92
+             A 6 6 0 0 0 90 86
+             L 90 73
+             A 5 5 0 0 1 95 68
+             L 97 68
+             A 5 5 0 0 1 102 73
+             L 102 88
+             A 16 16 0 0 1 86 104
+             L 42 104
+             A 16 16 0 0 1 26 88
+             Z"
+          fill="url(#trayGrad)"/>
+  </g>
+</svg>

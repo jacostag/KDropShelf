@@ -8,11 +8,11 @@
     ],
     "Description": "Detects rapid cursor shake gestures in KWin 6 Wayland and summons KDropShelf via Session D-Bus",
     "EnabledByDefault": true,
-    "Icon": "folder-drag-accept",
+    "Icon": "kdropshelf",
     "Id": "kdropshelf-shake",
     "License": "GPL-3.0-or-later",
     "Name": "KDropShelf Cursor Shake",
-    "Version": "0.1.3"
+    "Version": "0.1.4"
   },
   "X-Plasma-API": "javascript"
 }

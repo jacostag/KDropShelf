@@ -2,6 +2,17 @@
 
 All notable changes to **KDropShelf** are documented in this file.
 
+## [v0.1.4] - 2026-12-10
+
+### Added
+- **Combine Images to PDF (`QPdfWriter`)**: Zero-dependency **Combine Images to PDF** / **Export Image as PDF** action inside **Image Tools**, generating auto-oriented US Letter pages (Portrait/Landscape per image, 12 mm margins, smooth aspect-fit) in temporary staging and replacing the combined image item(s) in-place.
+- **Multi-Select in Expanded List**: Full `Ctrl+Click`, `Shift+Click`, and `Ctrl+A` multi-selection with a compact `"N of M selected"` pill (`All` / `×` / `Esc` to deselect) so drag-out, Quick Archive, Copy Paths, LAN HTTP Share, KDE Connect, Image/PDF tools, and Custom Actions operate strictly on the selected subset.
+- **1-Step Undo Clear & Remove (`Ctrl+Z` + Toast)**: Destructive **Clear Shelf** and **Remove** actions preserve temporary staged files safely in a 1-step in-memory undo snapshot, restorable via `Ctrl+Z` or the inline **Undo** button inside the 6-second toast banner.
+- **First-Run Onboarding Tip**: Dismissible one-time welcome card inside the empty primary shelf highlighting `Meta+Shift+D`/`Meta+Shift+V`, cursor shake, screen-edge hot-strip, and the Plasma 6 panel widget, with **Settings…** and **Got it** buttons (auto-dismissing on first drop).
+- **Custom App Icon & Light/Dark Tray Icons**: Designed a custom Breeze/Plasma 6 scalable SVG app icon (`kdropshelf.svg`) and custom 22px Breeze Light & Dark system tray icons (`kdropshelf-tray-active` with Plasma blue status dot vs. muted `kdropshelf-tray-idle`) installed across all packages with embedded `qrc:` fallback.
+- **10-Second Adaptive Demo GIFs & Framed Light/Dark Screenshots**: Added adaptive Light/Dark `<picture>` hero demo GIFs (`demo.gif` / `demo_dark.gif`) and framed showcase Light/Dark screenshots in `README.md`.
+- **CI Automated Test Workflow & `GPL-3.0-or-later` License**: Added `.github/workflows/ci.yml` (`ctest` + offscreen `--smoke-test` on PRs/branches), added `--smoke-test` to `release.yml`, and added the verbatim GNU `GPL-3.0-or-later` `LICENSE` file.
+
 ## [v0.1.3] - 2026-12-09
 
 ### Added

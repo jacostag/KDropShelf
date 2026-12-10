@@ -106,7 +106,8 @@ jobs:
             "${PREFIX}/share/plasma/plasmoids/org.kde.kdropshelf.applet"
           rm -f "${PREFIX}/share/icons/breeze/status/22/kdropshelf-tray-"*.svg \
             "${PREFIX}/share/icons/breeze-dark/status/22/kdropshelf-tray-"*.svg \
-            "${PREFIX}/share/icons/hicolor/scalable/status/kdropshelf-tray-"*.svg
+            "${PREFIX}/share/icons/hicolor/scalable/status/kdropshelf-tray-"*.svg \
+            "${PREFIX}/share/icons/hicolor/scalable/apps/kdropshelf.svg"
           echo "Uninstalled KDropShelf from ${PREFIX}"
           EOF
           chmod +x bundle-scripts/uninstall.sh
