@@ -13,7 +13,7 @@ Window {
       ? 392
       : ((editingSnippetIndex >= 0 || renamingActive)
         ? 356
-        : (expandedList ? Math.min(460, Math.max(220, 118 + shelfWindow.model.count * 53)) : 276))))
+        : (expandedList ? Math.min(460, Math.max(220, 118 + shelfWindow.model.count * 53)) : (showOnboarding ? 314 : 276)))))
     + (expandedList && shelfWindow.model.selectedCount > 0 && !overlayActive ? 30 : 0)
     + (toastText.length > 0 ? 34 : 0)
   visible: false
@@ -35,6 +35,7 @@ Window {
   property int previewIndex: -1
   property var previewData: ({})
   readonly property bool overlayActive: editingSnippetIndex >= 0 || renamingActive || previewIndex >= 0 || shelfWindow.actions.lanShareActive
+  readonly property bool showOnboarding: !isSecondary && !appSettings.onboardingDismissed && shelfWindow.model.count === 0 && !overlayActive
   property bool expandedList: false
   onExpandedListChanged: {
     if (!expandedList && shelfWindow.model) {
@@ -129,6 +130,9 @@ Window {
         shelfWindow.previewIndex = -1
         shelfWindow.previewData = ({})
       } else {
+        if (!shelfWindow.isSecondary && !appSettings.onboardingDismissed) {
+          appSettings.onboardingDismissed = true
+        }
         if (shelfWindow.selectedIndex >= shelfWindow.model.count) {
           shelfWindow.selectedIndex = shelfWindow.model.count - 1
         }
@@ -665,6 +669,7 @@ Window {
 
           ColumnLayout {
             anchors.centerIn: parent
+            visible: !shelfWindow.showOnboarding
             spacing: 6
 
             Kirigami.Icon {
@@ -688,6 +693,93 @@ Window {
               text: qsTr("Or paste from clipboard • Meta+Shift+D")
               font.pixelSize: 10
               color: Kirigami.Theme.disabledTextColor
+            }
+          }
+
+          // First-Run Onboarding Card
+          ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 10
+            visible: shelfWindow.showOnboarding
+            spacing: 5
+
+            QQC2.Label {
+              Layout.fillWidth: true
+              text: dropArea.containsDrag ? qsTr("Release to stage your first items") : qsTr("Welcome to KDropShelf")
+              font.weight: Font.DemiBold
+              font.pixelSize: 13
+              color: dropArea.containsDrag ? Kirigami.Theme.highlightColor : Kirigami.Theme.textColor
+            }
+
+            QQC2.Label {
+              Layout.fillWidth: true
+              text: qsTr("Drop files here anytime, or summon the shelf with:")
+              font.pixelSize: 10
+              color: Kirigami.Theme.disabledTextColor
+              wrapMode: Text.WordWrap
+            }
+
+            ColumnLayout {
+              Layout.fillWidth: true
+              Layout.topMargin: 2
+              spacing: 4
+
+              Repeater {
+                model: [
+                  { icon: "preferences-desktop-keyboard", text: qsTr("Meta+Shift+D to toggle • Meta+Shift+V to paste") },
+                  { icon: "input-mouse", text: qsTr("Shake cursor rapidly to summon beside pointer") },
+                  { icon: "preferences-desktop-gestures-screenedges", text: qsTr("Drag files to the screen edge hot-strip") },
+                  { icon: "plasma", text: qsTr("Add the KDropShelf widget to your Plasma panel") }
+                ]
+                delegate: RowLayout {
+                  required property var modelData
+                  Layout.fillWidth: true
+                  spacing: 6
+
+                  Kirigami.Icon {
+                    source: modelData.icon
+                    Layout.preferredWidth: 14
+                    Layout.preferredHeight: 14
+                    color: Kirigami.Theme.highlightColor
+                  }
+
+                  QQC2.Label {
+                    Layout.fillWidth: true
+                    text: modelData.text
+                    font.pixelSize: 10
+                    elide: Text.ElideRight
+                    color: Kirigami.Theme.textColor
+                  }
+                }
+              }
+            }
+
+            Item { Layout.fillHeight: true }
+
+            RowLayout {
+              Layout.fillWidth: true
+              spacing: 6
+
+              Item { Layout.fillWidth: true }
+
+              QQC2.Button {
+                text: qsTr("Settings…")
+                flat: true
+                font.pixelSize: 11
+                implicitHeight: 26
+                onClicked: {
+                  appSettings.onboardingDismissed = true
+                  shelfController.openSettings()
+                }
+              }
+
+              QQC2.Button {
+                text: qsTr("Got it")
+                highlighted: true
+                font.pixelSize: 11
+                implicitHeight: 26
+                onClicked: appSettings.onboardingDismissed = true
+              }
             }
           }
         }

@@ -250,6 +250,27 @@ private Q_SLOTS:
     QVERIFY(!settings.autostart());
     QVERIFY(!QFile::exists(desktopPath));
   }
+
+  void testOnboardingDismissedPersistence() {
+    QTemporaryDir workDir;
+    QVERIFY(workDir.isValid());
+    const QString rcPath = workDir.filePath(QStringLiteral("testrc"));
+
+    {
+      AppSettings settings(rcPath, false);
+      QVERIFY(!settings.onboardingDismissed());
+      settings.setOnboardingDismissed(true);
+      QVERIFY(settings.onboardingDismissed());
+      // Reset Defaults preserves onboardingDismissed
+      settings.resetDefaults();
+      QVERIFY(settings.onboardingDismissed());
+    }
+
+    {
+      AppSettings reloaded(rcPath, false);
+      QVERIFY(reloaded.onboardingDismissed());
+    }
+  }
 };
 
 QTEST_MAIN(TestShelfController)

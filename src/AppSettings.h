@@ -11,6 +11,7 @@ class AppSettings : public QObject {
 
   // General
   Q_PROPERTY(bool autostart READ autostart WRITE setAutostart NOTIFY autostartChanged)
+  Q_PROPERTY(bool onboardingDismissed READ onboardingDismissed WRITE setOnboardingDismissed NOTIFY onboardingDismissedChanged)
 
   // Trigger 1: KGlobalAccel
   Q_PROPERTY(bool enableGlobalShortcut READ enableGlobalShortcut WRITE setEnableGlobalShortcut NOTIFY enableGlobalShortcutChanged)
@@ -56,6 +57,8 @@ public:
 
   bool autostart() const { return m_autostart; }
   void setAutostart(bool value);
+  bool onboardingDismissed() const { return m_onboardingDismissed; }
+  void setOnboardingDismissed(bool value);
   Q_INVOKABLE void refreshAutostartState();
   void setAutostartOverrideForTesting(const QString &autostartDir, bool forceXdgFallback = true);
 
@@ -150,6 +153,7 @@ public:
 
 Q_SIGNALS:
   void autostartChanged();
+  void onboardingDismissedChanged();
   void enableGlobalShortcutChanged();
   void autoSummonOnClipboardChanged();
   void enableCursorShakeChanged();
@@ -194,6 +198,7 @@ private:
   QString m_autostartDirOverride;
   bool m_forceXdgAutostartForTesting = false;
   bool m_autostart = false;
+  bool m_onboardingDismissed = false;
 
   bool m_enableGlobalShortcut = true;
   bool m_autoSummonOnClipboard = false;

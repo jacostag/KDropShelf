@@ -30,6 +30,9 @@ AppSettings::AppSettings(const QString &configName, bool syncKWinOnSave, QObject
 }
 
 void AppSettings::load() {
+  const KConfigGroup general = m_config->group(QStringLiteral("General"));
+  m_onboardingDismissed = general.readEntry(QStringLiteral("OnboardingDismissed"), false);
+
   const KConfigGroup triggers = m_config->group(QStringLiteral("Triggers"));
   m_enableGlobalShortcut = triggers.readEntry(QStringLiteral("EnableGlobalShortcut"), true);
   m_autoSummonOnClipboard = triggers.readEntry(QStringLiteral("AutoSummonOnClipboard"), false);
@@ -108,6 +111,9 @@ void AppSettings::load() {
 }
 
 void AppSettings::save() {
+  KConfigGroup general = m_config->group(QStringLiteral("General"));
+  general.writeEntry(QStringLiteral("OnboardingDismissed"), m_onboardingDismissed);
+
   KConfigGroup triggers = m_config->group(QStringLiteral("Triggers"));
   triggers.writeEntry(QStringLiteral("EnableGlobalShortcut"), m_enableGlobalShortcut);
   triggers.writeEntry(QStringLiteral("AutoSummonOnClipboard"), m_autoSummonOnClipboard);
@@ -352,6 +358,15 @@ void AppSettings::setPinned(bool value) {
   m_pinned = value;
   save();
   Q_EMIT pinnedChanged();
+}
+
+void AppSettings::setOnboardingDismissed(bool value) {
+  if (m_onboardingDismissed == value) {
+    return;
+  }
+  m_onboardingDismissed = value;
+  save();
+  Q_EMIT onboardingDismissedChanged();
 }
 
 void AppSettings::setDefaultArchiveFormat(const QString &value) {
