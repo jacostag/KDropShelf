@@ -1538,10 +1538,25 @@ Window {
             display: QQC2.AbstractButton.IconOnly
             enabled: shelfWindow.model.count > 0
             QQC2.ToolTip.visible: hovered
-            QQC2.ToolTip.text: qsTr("Share (KDE Connect, LAN QR)")
+            QQC2.ToolTip.text: appSettings.kdeConnectMode === "auto-first"
+              ? qsTr("Send to first KDE Connect device (Right-click for menu & LAN QR)")
+              : qsTr("Share (KDE Connect, LAN QR)")
             onClicked: {
-              shelfWindow.actions.refreshKdeConnectDevices()
-              kdeConnectMenu.popup(kdeConnectBtn, 0, -kdeConnectMenu.implicitHeight)
+              if (appSettings.kdeConnectMode === "auto-first" && !shelfWindow.actions.lanShareActive) {
+                shelfWindow.actions.shareViaKdeConnect()
+              } else {
+                shelfWindow.actions.refreshKdeConnectDevices()
+                kdeConnectMenu.popup(kdeConnectBtn, 0, -kdeConnectMenu.implicitHeight)
+              }
+            }
+
+            MouseArea {
+              anchors.fill: parent
+              acceptedButtons: Qt.RightButton
+              onClicked: {
+                shelfWindow.actions.refreshKdeConnectDevices()
+                kdeConnectMenu.popup(kdeConnectBtn, 0, -kdeConnectMenu.implicitHeight)
+              }
             }
           }
 

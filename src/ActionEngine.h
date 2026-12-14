@@ -93,5 +93,7 @@ private:
   QString m_suppressedClipboardKey;
   qint64 m_lastInternalClipboardWriteMs = 0;
   bool m_busy = false;
+  bool m_kdeConnectRefreshInFlight = false;
+  bool m_pendingAutoShare = false;
   QVariantList m_kdeConnectDevices;
 };

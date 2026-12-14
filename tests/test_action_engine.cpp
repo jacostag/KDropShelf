@@ -10,6 +10,7 @@
 #include <QGuiApplication>
 #include <QImage>
 #include <QMimeData>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTcpSocket>
 #include <QTemporaryDir>
@@ -622,6 +623,81 @@ private Q_SLOTS:
     QCOMPARE(model.count(), 2);
     QCOMPARE(model.items().at(1).kind, QStringLiteral("file"));
     QCOMPARE(model.items().at(1).localPath, QFileInfo(filePath).canonicalFilePath());
+  }
+
+  void testKdeConnectModeAndAutoFirstShare() {
+    QTemporaryDir workDir;
+    QVERIFY(workDir.isValid());
+    const QString rcPath = workDir.filePath(QStringLiteral("testrc"));
+
+    AppSettings settings(rcPath, false);
+    QCOMPARE(settings.kdeConnectMode(), QStringLiteral("picker"));
+    settings.setKdeConnectMode(QStringLiteral("auto-first"));
+    QCOMPARE(settings.kdeConnectMode(), QStringLiteral("auto-first"));
+    settings.setKdeConnectMode(QStringLiteral("invalid-value"));
+    QCOMPARE(settings.kdeConnectMode(), QStringLiteral("auto-first"));
+
+    const QString binDir = workDir.filePath(QStringLiteral("bin"));
+    QVERIFY(QDir().mkpath(binDir));
+    const QString logPath = workDir.filePath(QStringLiteral("kdeconnect.log"));
+    const QString devicesFile = workDir.filePath(QStringLiteral("devices.txt"));
+    const QString fakeCli = QDir(binDir).filePath(QStringLiteral("kdeconnect-cli"));
+    {
+      QFile script(fakeCli);
+      QVERIFY(script.open(QIODevice::WriteOnly | QIODevice::Text));
+      const QByteArray scriptBody = QByteArray(
+        "#!/bin/sh\n"
+        "if [ \"$1\" = \"-a\" ]; then\n"
+        "  cat \""
+      ) + devicesFile.toUtf8() + QByteArray(
+        "\" 2>/dev/null || true\n"
+        "  exit 0\n"
+        "fi\n"
+        "printf '%s\\n' \"$*\" >> \""
+      ) + logPath.toUtf8() + QByteArray("\"\n");
+      script.write(scriptBody);
+      script.close();
+      QVERIFY(script.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner));
+    }
+
+    const QByteArray oldPath = qgetenv("PATH");
+    const QByteArray newPath = binDir.toUtf8() + QByteArray(":") + oldPath;
+    qputenv("PATH", newPath);
+    auto restorePath = qScopeGuard([&]() { qputenv("PATH", oldPath); });
+
+    const QString sampleFile = workDir.filePath(QStringLiteral("note.txt"));
+    {
+      QFile f(sampleFile);
+      QVERIFY(f.open(QIODevice::WriteOnly));
+      f.write("share me");
+    }
+
+    ShelfModel model(workDir.filePath(QStringLiteral("staging")));
+    QCOMPARE(model.addUrls({QUrl::fromLocalFile(sampleFile)}), 1);
+
+    ActionEngine engine(&model, &settings);
+    QSignalSpy toastSpy(&engine, &ActionEngine::toastMessage);
+
+    // 1. No reachable devices -> live refresh finishes and emits error toast
+    engine.shareViaKdeConnect();
+    QVERIFY(toastSpy.wait(4000));
+    QCOMPARE(toastSpy.count(), 1);
+    QCOMPARE(toastSpy.at(0).at(0).toString(), QStringLiteral("No reachable KDE Connect devices"));
+    QCOMPARE(toastSpy.at(0).at(1).toBool(), true);
+    toastSpy.clear();
+
+    // 2. Reachable device appears -> live refresh auto-sends to first device
+    {
+      QFile df(devicesFile);
+      QVERIFY(df.open(QIODevice::WriteOnly | QIODevice::Text));
+      df.write("dev-phone-1 Pixel Phone\ndev-tab-2 Tablet\n");
+    }
+
+    engine.shareViaKdeConnect();
+    QVERIFY(toastSpy.wait(4000));
+    QCOMPARE(toastSpy.count(), 1);
+    QCOMPARE(toastSpy.at(0).at(0).toString(), QStringLiteral("Sent 1 item(s) to Pixel Phone"));
+    QCOMPARE(toastSpy.at(0).at(1).toBool(), false);
   }
 };
 

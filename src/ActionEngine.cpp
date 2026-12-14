@@ -516,6 +516,11 @@ int ActionEngine::pasteClipboard(bool silent) {
 }
 
 void ActionEngine::refreshKdeConnectDevices() {
+  if (m_kdeConnectRefreshInFlight) {
+    return;
+  }
+  m_kdeConnectRefreshInFlight = true;
+
   auto *proc = new QProcess(this);
   connect(proc, &QProcess::finished, this,
           [this, proc](int exitCode, QProcess::ExitStatus exitStatus) {
@@ -534,12 +539,31 @@ void ActionEngine::refreshKdeConnectDevices() {
               }
             }
             proc->deleteLater();
+            m_kdeConnectRefreshInFlight = false;
             m_kdeConnectDevices = devices;
             Q_EMIT kdeConnectDevicesChanged();
+
+            if (m_pendingAutoShare) {
+              m_pendingAutoShare = false;
+              if (m_kdeConnectDevices.isEmpty()) {
+                Q_EMIT toastMessage(QStringLiteral("No reachable KDE Connect devices"), true);
+              } else {
+                const QString firstId = m_kdeConnectDevices.first().toMap().value(QStringLiteral("id")).toString();
+                shareViaKdeConnect(firstId);
+              }
+            }
           });
 
-  connect(proc, &QProcess::errorOccurred, this, [proc](QProcess::ProcessError) {
+  connect(proc, &QProcess::errorOccurred, this, [this, proc](QProcess::ProcessError error) {
+    if (error != QProcess::FailedToStart) {
+      return;
+    }
     proc->deleteLater();
+    m_kdeConnectRefreshInFlight = false;
+    if (m_pendingAutoShare) {
+      m_pendingAutoShare = false;
+      Q_EMIT toastMessage(QStringLiteral("No reachable KDE Connect devices"), true);
+    }
   });
 
   proc->start(QStringLiteral("kdeconnect-cli"),
@@ -552,24 +576,18 @@ void ActionEngine::shareViaKdeConnect(const QString &deviceId) {
     return;
   }
 
-  QString targetId = deviceId;
+  if (deviceId.isEmpty()) {
+    m_pendingAutoShare = true;
+    refreshKdeConnectDevices();
+    return;
+  }
+
   QString targetName = deviceId;
-  if (targetId.isEmpty()) {
-    if (m_kdeConnectDevices.isEmpty()) {
-      Q_EMIT toastMessage(QStringLiteral("No reachable KDE Connect devices"), true);
-      refreshKdeConnectDevices();
-      return;
-    }
-    const QVariantMap first = m_kdeConnectDevices.first().toMap();
-    targetId = first.value(QStringLiteral("id")).toString();
-    targetName = first.value(QStringLiteral("name")).toString();
-  } else {
-    for (const QVariant &v : m_kdeConnectDevices) {
-      const QVariantMap map = v.toMap();
-      if (map.value(QStringLiteral("id")).toString() == targetId) {
-        targetName = map.value(QStringLiteral("name")).toString();
-        break;
-      }
+  for (const QVariant &v : m_kdeConnectDevices) {
+    const QVariantMap map = v.toMap();
+    if (map.value(QStringLiteral("id")).toString() == deviceId) {
+      targetName = map.value(QStringLiteral("name")).toString();
+      break;
     }
   }
 
@@ -582,7 +600,7 @@ void ActionEngine::shareViaKdeConnect(const QString &deviceId) {
   for (const QString &path : paths) {
     QProcess::startDetached(
       QStringLiteral("kdeconnect-cli"),
-      {QStringLiteral("-d"), targetId, QStringLiteral("--share"), path}
+      {QStringLiteral("-d"), deviceId, QStringLiteral("--share"), path}
     );
   }
 
