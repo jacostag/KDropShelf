@@ -240,6 +240,7 @@ private Q_SLOTS:
     const QString content = QString::fromUtf8(desktopFile.readAll());
     QVERIFY(content.contains(QStringLiteral("[Desktop Entry]")));
     QVERIFY(content.contains(QStringLiteral("Exec=")));
+    QVERIFY(content.contains(QStringLiteral("Icon=kdropshelf")));
     QVERIFY(!content.contains(QStringLiteral("--toggle")));
 
     // Reset Defaults must preserve the user's Autostart setting

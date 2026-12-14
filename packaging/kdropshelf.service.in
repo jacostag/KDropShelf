@@ -10,4 +10,4 @@ Restart=on-failure
 RestartSec=2
 
 [Install]
-WantedBy=plasma-workspace.target
+WantedBy=graphical-session.target

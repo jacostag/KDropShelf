@@ -681,7 +681,8 @@ bool AppSettings::writeXdgAutostartFile() const {
       << "GenericName=Floating Drag-and-Drop Shelf\n"
       << "Comment=Dropover-style floating staging shelf for KDE Plasma 6 Wayland\n"
       << "Exec=" << execPath << "\n"
-      << "Icon=folder-drag-accept\n"
+      << "Icon=kdropshelf\n"
+      << "StartupNotify=false\n"
       << "Terminal=false\n"
       << "X-KDE-autostart-phase=2\n";
   return file.flush();
@@ -696,18 +697,14 @@ void AppSettings::refreshAutostartState() {
     return;
   }
 
-  bool enabled = false;
-  if (hasSystemdUserUnit()) {
+  bool enabled = isXdgAutostartEnabled();
+  if (!enabled && hasSystemdUserUnit()) {
     const QString systemctl = QStandardPaths::findExecutable(QStringLiteral("systemctl"));
     QProcess proc;
     proc.start(systemctl, {QStringLiteral("--user"), QStringLiteral("is-enabled"), QStringLiteral("kdropshelf.service")});
     if (proc.waitForFinished(1500) && proc.exitStatus() == QProcess::NormalExit && proc.exitCode() == 0) {
       enabled = true;
-    } else if (isXdgAutostartEnabled()) {
-      enabled = true;
     }
-  } else {
-    enabled = isXdgAutostartEnabled();
   }
 
   if (m_autostart != enabled) {
@@ -725,24 +722,21 @@ void AppSettings::setAutostart(bool value) {
     return;
   }
 
+  // Standard XDG Autostart (~/.config/autostart/org.kde.kdropshelf.desktop) is the default
+  // and needs no systemd; disable any legacy kdropshelf.service unit to prevent double-launch.
+  if (value) {
+    writeXdgAutostartFile();
+  } else {
+    removeXdgAutostartFile();
+  }
+
   if (hasSystemdUserUnit()) {
     const QString systemctl = QStandardPaths::findExecutable(QStringLiteral("systemctl"));
     QProcess proc;
-    proc.start(systemctl, {
-      QStringLiteral("--user"),
-      value ? QStringLiteral("enable") : QStringLiteral("disable"),
-      QStringLiteral("kdropshelf.service")
-    });
+    proc.start(systemctl, {QStringLiteral("--user"), QStringLiteral("disable"), QStringLiteral("kdropshelf.service")});
     if (!proc.waitForFinished(3000)) {
       proc.kill();
       proc.waitForFinished(200);
-    }
-    removeXdgAutostartFile();
-  } else {
-    if (value) {
-      writeXdgAutostartFile();
-    } else {
-      removeXdgAutostartFile();
     }
   }
 

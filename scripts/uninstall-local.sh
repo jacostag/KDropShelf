@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-echo "==> Stopping and disabling systemd --user service..."
+echo "==> Stopping KDropShelf and disabling autostart..."
 systemctl --user disable --now kdropshelf.service 2>/dev/null || true
+pkill -x kdropshelf 2>/dev/null || true
+rm -f "${XDG_CONFIG_HOME:-${HOME}/.config}/autostart/org.kde.kdropshelf.desktop"
 
 echo "==> Removing KWin 6 cursor-shake script..."
 kwriteconfig6 --file kwinrc --group Plugins --key kdropshelf-shakeEnabled false 2>/dev/null || true

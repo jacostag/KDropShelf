@@ -32,8 +32,27 @@ if [[ -n "${QDBUS_BIN}" ]]; then
   "${QDBUS_BIN}" org.kde.KWin /KWin reconfigure || true
 fi
 
-echo "==> Enabling and starting systemd --user service..."
-systemctl --user daemon-reload
-systemctl --user enable --now kdropshelf.service
+echo "==> Configuring XDG Autostart (no systemd required)..."
+systemctl --user disable --now kdropshelf.service 2>/dev/null || true
+pkill -x kdropshelf 2>/dev/null || true
+
+AUTOSTART_DIR="${XDG_CONFIG_HOME:-${HOME}/.config}/autostart"
+mkdir -p "${AUTOSTART_DIR}"
+cat > "${AUTOSTART_DIR}/org.kde.kdropshelf.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=KDropShelf
+GenericName=Floating Drag-and-Drop Shelf
+Comment=Dropover-style floating staging shelf for KDE Plasma 6 Wayland
+Exec=${PREFIX}/bin/kdropshelf
+Icon=kdropshelf
+StartupNotify=false
+Terminal=false
+X-KDE-autostart-phase=2
+EOF
+
+echo "==> Starting KDropShelf..."
+nohup "${PREFIX}/bin/kdropshelf" >/dev/null 2>&1 &
+disown || true
 
 echo "==> Done! Press Meta+Shift+D, drag to the right screen edge, or shake your cursor."
