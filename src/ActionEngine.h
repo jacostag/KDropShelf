@@ -59,7 +59,6 @@ public:
   Q_INVOKABLE bool startLanShare();
   Q_INVOKABLE void stopLanShare();
   Q_INVOKABLE void copyLanShareUrl();
-  Q_INVOKABLE void runCustomAction();
   Q_INVOKABLE void runCustomActionById(const QString &actionId);
   Q_INVOKABLE QVariantMap buildPreview(int index);
 

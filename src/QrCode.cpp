@@ -2,6 +2,7 @@
 
 #include <QBuffer>
 #include <QByteArray>
+#include <QImage>
 #include <array>
 #include <cstdint>
 #include <vector>
@@ -147,8 +148,6 @@ int computePenalty(const std::vector<uint8_t> &grid, int size) {
   }
   return penalty;
 }
-
-} // namespace
 
 QImage renderToImage(const QString &text, int scale, int quietZone) {
   const QByteArray payload = text.toUtf8();
@@ -310,7 +309,6 @@ QImage renderToImage(const QString &text, int scale, int quietZone) {
   }
 
   // Evaluate all 8 masks and pick lowest penalty
-  int bestMask = 0;
   int bestPenalty = 1'000'000'000;
   std::vector<uint8_t> bestGrid;
 
@@ -348,11 +346,9 @@ QImage renderToImage(const QString &text, int scale, int quietZone) {
     const int p = computePenalty(candidate, size);
     if (p < bestPenalty) {
       bestPenalty = p;
-      bestMask = mask;
       bestGrid = std::move(candidate);
     }
   }
-  Q_UNUSED(bestMask);
 
   const int imgSize = (size + quietZone * 2) * scale;
   QImage img(imgSize, imgSize, QImage::Format_RGB32);
@@ -375,6 +371,8 @@ QImage renderToImage(const QString &text, int scale, int quietZone) {
   }
   return img;
 }
+
+} // namespace
 
 QString renderToDataUrl(const QString &text, int scale, int quietZone) {
   const QImage img = renderToImage(text, scale, quietZone);

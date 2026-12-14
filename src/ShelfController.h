@@ -62,10 +62,6 @@ public:
   Q_INVOKABLE void hideShelfFor(int shelfId);
   Q_INVOKABLE void toggleShelf();
 
-  Q_INVOKABLE void beginWindowDrag();
-  Q_INVOKABLE void moveBy(int dx, int dy);
-  Q_INVOKABLE void endWindowDrag();
-
   Q_INVOKABLE void beginWindowDragFor(int shelfId);
   Q_INVOKABLE void moveByFor(int shelfId, int dx, int dy);
   Q_INVOKABLE void endWindowDragFor(int shelfId);

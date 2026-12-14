@@ -57,16 +57,16 @@ private Q_SLOTS:
     QVERIFY(!controller.hasCustomPosition());
     const QMargins before = controller.currentMargins();
 
-    controller.beginWindowDrag();
-    controller.moveBy(40, 25);
-    controller.endWindowDrag();
+    controller.beginWindowDragFor(0);
+    controller.moveByFor(0, 40, 25);
+    controller.endWindowDragFor(0);
 
     QVERIFY(controller.hasCustomPosition());
     QCOMPARE(controller.currentMargins().left(), before.left() + 40);
     QCOMPARE(controller.currentMargins().top(), before.top() + 25);
 
     // Negative overflow clamps cleanly to minimum 8px margin
-    controller.moveBy(-5000, -5000);
+    controller.moveByFor(0, -5000, -5000);
     QCOMPARE(controller.currentMargins().left(), 8);
     QCOMPARE(controller.currentMargins().top(), 8);
   }
@@ -92,7 +92,7 @@ private Q_SLOTS:
 
     // When disabled, showShelf() restores the last dragged custom position
     settings.setSpawnNearCursor(false);
-    controller.moveBy(100, 50);
+    controller.moveByFor(0, 100, 50);
     const QMargins remembered = controller.currentMargins();
     controller.updateCursorPos(500, 500);
     controller.showShelf();

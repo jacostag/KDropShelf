@@ -5,7 +5,6 @@
 #include "ShelfModel.h"
 
 #include <QDBusConnection>
-#include <QDebug>
 
 DBusService::DBusService(ShelfController *controller,
                          ShelfModel *model,

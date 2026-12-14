@@ -270,15 +270,20 @@ private Q_SLOTS:
     f.close();
 
     AppSettings settings(workDir.filePath(QStringLiteral("testrc")), false);
-    settings.setCustomActionName(QStringLiteral("Echo Link"));
-    settings.setCustomActionCommand(QStringLiteral("printf 'https://example.invalid/ok' && test -f %f"));
+    settings.addCustomAction(
+      QStringLiteral("Echo Link"),
+      QStringLiteral("printf 'https://example.invalid/ok' && test -f %f"),
+      true
+    );
+    const QString actionId = settings.customActions().last().toMap().value(QStringLiteral("id")).toString();
+    QVERIFY(!actionId.isEmpty());
 
     ShelfModel model(workDir.filePath(QStringLiteral("staging")));
     QCOMPARE(model.addUrls({QUrl::fromLocalFile(fileA)}), 1);
 
     ActionEngine engine(&model, &settings);
     QSignalSpy doneSpy(&engine, &ActionEngine::customActionFinished);
-    engine.runCustomAction();
+    engine.runCustomActionById(actionId);
     QVERIFY(doneSpy.wait(5000));
     QCOMPARE(doneSpy.count(), 1);
     const QList<QVariant> args = doneSpy.takeFirst();

@@ -80,7 +80,7 @@ private Q_SLOTS:
       QCOMPARE(urlMime->text(), QStringLiteral("https://kde.org/plasma-desktop"));
 
       // Archive/KDE Connect materialization still produces 3 files
-      const QStringList paths = model.materializeAllToLocalPaths();
+      const QStringList paths = model.materializeEffectiveToLocalPaths();
       QCOMPARE(paths.size(), 3);
       for (const QString &p : paths) {
         QVERIFY2(QFile::exists(p), qPrintable(p));
@@ -165,7 +165,7 @@ private Q_SLOTS:
     QCOMPARE(model.rawTextAt(0), QStringLiteral("Original text"));
 
     // Materialize once, then edit text — stale temp file should be cleared
-    const QStringList beforePaths = model.materializeAllToLocalPaths();
+    const QStringList beforePaths = model.materializeEffectiveToLocalPaths();
     QCOMPARE(beforePaths.size(), 1);
     QVERIFY(QFile::exists(beforePaths.first()));
 

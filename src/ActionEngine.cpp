@@ -681,7 +681,7 @@ int ActionEngine::processImages(const QString &operation, int targetIndex) {
     return 0;
   }
 
-  const QString tempDir = m_model->ensureTempDirPath();
+  const QString tempDir = m_model->ensureTempDir();
   int processed = 0;
   qint64 bytesBefore = 0;
   qint64 bytesAfter = 0;
@@ -856,7 +856,7 @@ QString ActionEngine::combineImagesToPdf(int targetIndex) {
     return {};
   }
 
-  const QString tempDir = m_model->ensureTempDirPath();
+  const QString tempDir = m_model->ensureTempDir();
   QString baseName;
   if (validIndices.size() == 1) {
     const QFileInfo srcInfo(m_model->items().at(validIndices.first()).localPath);
@@ -1026,7 +1026,7 @@ int ActionEngine::batchRename(const QString &prefix,
     return 0;
   }
 
-  const QString tempDir = m_model->ensureTempDirPath();
+  const QString tempDir = m_model->ensureTempDir();
   const int width = fileIndices.size() >= 100 ? 3 : 2;
   int renamed = 0;
 
@@ -1113,22 +1113,6 @@ void ActionEngine::copyLanShareUrl() {
   }
   writeClipboardText(url);
   Q_EMIT toastMessage(QStringLiteral("Copied LAN share URL"), false);
-}
-
-void ActionEngine::runCustomAction() {
-  if (!m_settings) {
-    return;
-  }
-  const QVariantList enabled = m_settings->enabledCustomActions();
-  if (!enabled.isEmpty()) {
-    const QVariantMap first = enabled.first().toMap();
-    executeCustomCommand(
-      first.value(QStringLiteral("name")).toString(),
-      first.value(QStringLiteral("command")).toString()
-    );
-    return;
-  }
-  executeCustomCommand(m_settings->customActionName(), m_settings->customActionCommand());
 }
 
 void ActionEngine::runCustomActionById(const QString &actionId) {
@@ -1264,7 +1248,7 @@ QVariantMap ActionEngine::buildPreview(int index) {
     if (item.mimeType == QStringLiteral("application/pdf") || suffix == QStringLiteral("pdf")) {
       const QString pdftoppm = QStandardPaths::findExecutable(QStringLiteral("pdftoppm"));
       if (!pdftoppm.isEmpty()) {
-        const QString tempDir = m_model->ensureTempDirPath();
+        const QString tempDir = m_model->ensureTempDir();
         const QString prefix = QDir(tempDir).filePath(QStringLiteral("pdf-preview-%1").arg(item.id));
         const QString expectedPng = prefix + QStringLiteral(".png");
         if (!QFileInfo::exists(expectedPng)) {

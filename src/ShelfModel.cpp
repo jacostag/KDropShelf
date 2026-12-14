@@ -89,24 +89,12 @@ QVariant ShelfModel::data(const QModelIndex &index, int role) const {
 
   const ShelfItem &item = m_items.at(index.row());
   switch (role) {
-    case IdRole:
-      return item.id;
     case NameRole:
       return item.name;
     case KindRole:
       return item.kind;
-    case LocalPathRole:
-      return item.localPath;
-    case RawTextRole:
-      return item.rawText;
-    case UrlRole:
-      return item.url;
-    case MimeTypeRole:
-      return item.mimeType;
     case IconNameRole:
       return item.iconName;
-    case SizeBytesRole:
-      return item.sizeBytes;
     case FormattedSizeRole:
       return formatByteSize(item.sizeBytes);
     case HasThumbnailRole:
@@ -124,15 +112,9 @@ QVariant ShelfModel::data(const QModelIndex &index, int role) const {
 
 QHash<int, QByteArray> ShelfModel::roleNames() const {
   return {
-    {IdRole, "itemId"},
     {NameRole, "name"},
     {KindRole, "kind"},
-    {LocalPathRole, "localPath"},
-    {RawTextRole, "rawText"},
-    {UrlRole, "url"},
-    {MimeTypeRole, "mimeType"},
     {IconNameRole, "iconName"},
-    {SizeBytesRole, "sizeBytes"},
     {FormattedSizeRole, "formattedSize"},
     {HasThumbnailRole, "hasThumbnail"},
     {ThumbnailUrlRole, "thumbnailUrl"},
@@ -199,10 +181,6 @@ QString ShelfModel::ensureTempDir() {
     dir.mkpath(QStringLiteral("."));
   }
   return m_tempDirPath;
-}
-
-QString ShelfModel::ensureTempDirPath() {
-  return ensureTempDir();
 }
 
 int ShelfModel::addUrls(const QList<QUrl> &urls) {
@@ -789,18 +767,6 @@ QString ShelfModel::materializeItem(ShelfItem &item) {
   }
 
   return {};
-}
-
-QStringList ShelfModel::materializeAllToLocalPaths() {
-  QStringList paths;
-  paths.reserve(m_items.size());
-  for (ShelfItem &item : m_items) {
-    const QString path = materializeItem(item);
-    if (!path.isEmpty()) {
-      paths.push_back(path);
-    }
-  }
-  return paths;
 }
 
 QStringList ShelfModel::materializeEffectiveToLocalPaths() {

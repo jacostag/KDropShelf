@@ -36,15 +36,9 @@ class ShelfModel : public QAbstractListModel {
 
 public:
   enum Roles {
-    IdRole = Qt::UserRole + 1,
-    NameRole,
+    NameRole = Qt::UserRole + 1,
     KindRole,
-    LocalPathRole,
-    RawTextRole,
-    UrlRole,
-    MimeTypeRole,
     IconNameRole,
-    SizeBytesRole,
     FormattedSizeRole,
     HasThumbnailRole,
     ThumbnailUrlRole,
@@ -65,8 +59,7 @@ public:
   qint64 totalSizeBytes() const;
   QString formattedTotalSize() const;
   bool isDraggingOut() const { return m_isDraggingOut; }
-  QString tempDirPath() const { return m_tempDirPath; }
-  QString ensureTempDirPath();
+  QString ensureTempDir();
 
   const QVector<ShelfItem> &items() const { return m_items; }
   QString localPathForId(const QString &id) const;
@@ -96,7 +89,6 @@ public:
 
   QVector<int> selectedIndices() const;
   QVector<int> effectiveTargetIndices() const;
-  QStringList materializeAllToLocalPaths();
   QStringList materializeEffectiveToLocalPaths();
   QMimeData *buildMimeDataForIndices(const QVector<int> &indices) const;
   QMimeData *buildMimeDataForAll() const;
@@ -124,7 +116,6 @@ private:
   void removeAtInternal(int index, bool captureUndo);
   void captureUndoSnapshot();
   void discardUndoSnapshot();
-  QString ensureTempDir();
   QString materializeItem(ShelfItem &item);
   void executeDrag(QMimeData *mimeData, const QString &labelText, Qt::DropAction defaultAction, int singleIndex);
 

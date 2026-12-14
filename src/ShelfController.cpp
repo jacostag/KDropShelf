@@ -934,18 +934,6 @@ void ShelfController::toggleShelf() {
   }
 }
 
-void ShelfController::beginWindowDrag() {
-  beginWindowDragFor(0);
-}
-
-void ShelfController::moveBy(int dx, int dy) {
-  moveByFor(0, dx, dy);
-}
-
-void ShelfController::endWindowDrag() {
-  endWindowDragFor(0);
-}
-
 void ShelfController::beginWindowDragFor(int shelfId) {
   if (ShelfSlot *slot = findShelf(shelfId)) {
     slot->moveCommitPending = false;
