@@ -19,6 +19,17 @@ Kirigami.ApplicationWindow {
     }
   }
 
+  Component.onDestruction: {
+    updateChecker.reset()
+  }
+
+  Connections {
+    target: updateChecker
+    function onStateChanged() {
+      updateStatusBanner.visible = updateChecker.statusMessage.length > 0
+    }
+  }
+
   pageStack.initialPage: Kirigami.Page {
     title: qsTr("Preferences")
     padding: 0
@@ -82,6 +93,49 @@ Kirigami.ApplicationWindow {
             text: qsTr("Start KDropShelf automatically at login")
             checked: appSettings.autostart
             onToggled: appSettings.autostart = checked
+          }
+
+          RowLayout {
+            Kirigami.FormData.label: qsTr("Updates:")
+            spacing: 8
+
+            QQC2.Label {
+              text: qsTr("v%1").arg(updateChecker.currentVersion)
+              color: Kirigami.Theme.disabledTextColor
+            }
+
+            QQC2.Button {
+              text: updateChecker.checking ? qsTr("Checking…") : qsTr("Check Now")
+              icon.name: "view-refresh"
+              enabled: !updateChecker.checking
+              onClicked: updateChecker.checkNow()
+            }
+
+            QQC2.Button {
+              visible: updateChecker.updateAvailable
+              highlighted: true
+              text: qsTr("Open v%1 Release").arg(updateChecker.latestVersion)
+              icon.name: "download"
+              onClicked: updateChecker.openLatestRelease()
+            }
+          }
+
+          Kirigami.InlineMessage {
+            id: updateStatusBanner
+            Layout.fillWidth: true
+            visible: false
+            text: updateChecker.statusMessage
+            type: updateChecker.statusKind === "error"
+              ? Kirigami.MessageType.Error
+              : (updateChecker.statusKind === "positive"
+                ? Kirigami.MessageType.Positive
+                : Kirigami.MessageType.Information)
+            showCloseButton: true
+            onVisibleChanged: {
+              if (!visible && updateChecker.statusMessage.length > 0) {
+                updateChecker.dismissStatus()
+              }
+            }
           }
 
           Kirigami.Separator {

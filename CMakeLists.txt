@@ -58,6 +58,12 @@ add_library(kdropshelf_core STATIC
   src/DBusService.cpp
   src/TrayManager.h
   src/TrayManager.cpp
+  src/UpdateChecker.h
+  src/UpdateChecker.cpp
+)
+
+target_compile_definitions(kdropshelf_core PUBLIC
+  KDROPSHELF_VERSION="${PROJECT_VERSION}"
 )
 
 target_include_directories(kdropshelf_core PUBLIC

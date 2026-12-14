@@ -5,6 +5,7 @@
 #include "ShelfModel.h"
 #include "ThumbnailImageProvider.h"
 #include "TrayManager.h"
+#include "UpdateChecker.h"
 
 #include <KAboutData>
 #include <KGlobalAccel>
@@ -103,7 +104,7 @@ int main(int argc, char *argv[]) {
   KAboutData aboutData(
     QStringLiteral("kdropshelf"),
     i18n("KDropShelf"),
-    QStringLiteral("0.1.4"),
+    QStringLiteral(KDROPSHELF_VERSION),
     i18n("Dropover-style floating drag-and-drop shelf for KDE Plasma 6 Wayland"),
     KAboutLicense::GPL_V3
   );
@@ -155,10 +156,11 @@ int main(int argc, char *argv[]) {
   AppSettings settings;
   ShelfModel model;
   ActionEngine actions(&model, &settings);
+  UpdateChecker updateChecker;
   // Declare engine before controller so owned QML windows are destroyed before the engine.
   std::unique_ptr<QQmlApplicationEngine> engine;
   ShelfController controller(&settings, &model);
-  controller.setQmlEngineFactory([&engine, &settings, &model, &actions, &controller]() -> QQmlApplicationEngine * {
+  controller.setQmlEngineFactory([&engine, &settings, &model, &actions, &updateChecker, &controller]() -> QQmlApplicationEngine * {
     if (!engine) {
       engine = std::make_unique<QQmlApplicationEngine>();
       auto *thumbProvider = new ThumbnailImageProvider(&model);
@@ -167,6 +169,7 @@ int main(int argc, char *argv[]) {
       engine->rootContext()->setContextProperty(QStringLiteral("appSettings"), &settings);
       engine->rootContext()->setContextProperty(QStringLiteral("shelfModel"), &model);
       engine->rootContext()->setContextProperty(QStringLiteral("actionEngine"), &actions);
+      engine->rootContext()->setContextProperty(QStringLiteral("updateChecker"), &updateChecker);
       engine->rootContext()->setContextProperty(QStringLiteral("shelfController"), &controller);
     }
     return engine.get();
