@@ -1,11 +1,12 @@
 # Maintainer: jacostag <5092159+jacostag@users.noreply.github.com>
 pkgname=kdropshelf
-pkgver=0.1.4
+pkgver=0.1.5
 pkgrel=1
 pkgdesc="Dropover-style floating drag-and-drop shelf for KDE Plasma 6 Wayland"
 arch=('x86_64' 'aarch64')
 url="https://github.com/jacostag/KDropShelf"
 license=('GPL-3.0-or-later')
+options=('!debug' 'strip')
 depends=(
   'qt6-base'
   'qt6-declarative'
@@ -43,5 +44,5 @@ build() {
 }
 
 package() {
-  DESTDIR="${pkgdir}" cmake --install "${srcdir}/build"
+  DESTDIR="${pkgdir}" cmake --install "${srcdir}/build" --strip
 }

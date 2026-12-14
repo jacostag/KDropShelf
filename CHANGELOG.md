@@ -2,6 +2,15 @@
 
 All notable changes to **KDropShelf** are documented in this file.
 
+## [v0.1.5] - 2026-12-14
+
+- **Much lower memory usage**: KDropShelf now uses roughly 70% less RAM during everyday desktop use.
+- **Pause triggers from the system tray**: Left-click the tray icon (or use its right-click menu) to temporarily pause or resume triggers, with a grayed-out icon while paused.
+- **Check for updates in Settings**: Check GitHub for newer releases right from Settings and open the latest download page in one click.
+- **Reliable autostart at login**: Autostart now works out of the box on KDE Plasma without requiring manual systemd setup.
+- **Reliable Wayland clipboard capture**: Clipboard watch and `Meta+Shift+V` now work immediately on your first copy, including images and files.
+- **One-click KDE Connect auto-send**: When set to auto-send in Settings, left-clicking Share sends straight to your first connected device (right-click still opens the full menu).
+
 ## [v0.1.4] - 2026-12-10
 
 ### Added

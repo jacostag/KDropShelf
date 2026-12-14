@@ -131,7 +131,6 @@ int main(int argc, char *argv[]) {
   const QCommandLineOption clearOpt(QStringLiteral("clear"), i18n("Clear all staged items from the primary shelf"));
   const QCommandLineOption newShelfOpt(QStringLiteral("new-shelf"), i18n("Spawn an additional floating shelf with optional title"), QStringLiteral("title"));
   const QCommandLineOption settingsOpt(QStringLiteral("settings"), i18n("Open KDropShelf settings"));
-  const QCommandLineOption smokeExitOpt(QStringLiteral("smoke-test"), i18n("Load QML windows and exit immediately (for CI/testing)"));
 
   parser.addOption(toggleOpt);
   parser.addOption(showOpt);
@@ -142,14 +141,12 @@ int main(int argc, char *argv[]) {
   parser.addOption(clearOpt);
   parser.addOption(newShelfOpt);
   parser.addOption(settingsOpt);
-  parser.addOption(smokeExitOpt);
   parser.addPositionalArgument(QStringLiteral("uris"), i18n("Optional files or URIs to add"), QStringLiteral("[uris...]"));
 
   parser.process(app);
   aboutData.processCommandLine(&parser);
 
-  if (!parser.isSet(smokeExitOpt)
-      && forwardToRunningInstance(parser, toggleOpt, showOpt, hideOpt, summonOpt, addOpt, pasteOpt, clearOpt, newShelfOpt, settingsOpt)) {
+  if (forwardToRunningInstance(parser, toggleOpt, showOpt, hideOpt, summonOpt, addOpt, pasteOpt, clearOpt, newShelfOpt, settingsOpt)) {
     return 0;
   }
 
@@ -177,9 +174,7 @@ int main(int argc, char *argv[]) {
 
   QObject dbusHolder;
   DBusService dbusService(&controller, &model, &actions, &dbusHolder);
-  if (!parser.isSet(smokeExitOpt)) {
-    dbusService.registerOnSessionBus();
-  }
+  dbusService.registerOnSessionBus();
 
   TrayManager tray(&controller, &model, &actions);
 
@@ -217,62 +212,50 @@ int main(int argc, char *argv[]) {
   });
 
   bool clipboardWatchReady = false;
-  if (!parser.isSet(smokeExitOpt)) {
-    // Eagerly bind KSystemClipboard (Wayland data-control) at startup so background
-    // clipboard reads (Meta+Shift+V) and auto-show work immediately on the first copy.
-    KSystemClipboard *sysCb = KSystemClipboard::instance();
+  // Eagerly bind KSystemClipboard (Wayland data-control) at startup so background
+  // clipboard reads (Meta+Shift+V) and auto-show work immediately on the first copy.
+  KSystemClipboard *sysCb = KSystemClipboard::instance();
+  actions.syncObservedClipboardKey();
+  QTimer::singleShot(350, &app, [&actions, &clipboardWatchReady]() {
     actions.syncObservedClipboardKey();
-    QTimer::singleShot(350, &app, [&actions, &clipboardWatchReady]() {
+    clipboardWatchReady = true;
+  });
+  QObject::connect(&settings, &AppSettings::autoSummonOnClipboardChanged, &actions, [&actions, &settings]() {
+    if (settings.autoSummonOnClipboard()) {
       actions.syncObservedClipboardKey();
-      clipboardWatchReady = true;
-    });
-    QObject::connect(&settings, &AppSettings::autoSummonOnClipboardChanged, &actions, [&actions, &settings]() {
-      if (settings.autoSummonOnClipboard()) {
-        actions.syncObservedClipboardKey();
-      }
-    });
-    QObject::connect(&controller, &ShelfController::triggersPausedChanged, &actions,
-                     [&controller, &actions, &clipboardDebounce]() {
-                       if (controller.triggersPaused()) {
-                         clipboardDebounce.stop();
-                       } else {
-                         // Sync clipboard key on resume so items copied while paused don't unexpectedly pop up
-                         actions.syncObservedClipboardKey();
+    }
+  });
+  QObject::connect(&controller, &ShelfController::triggersPausedChanged, &actions,
+                   [&controller, &actions, &clipboardDebounce]() {
+                     if (controller.triggersPaused()) {
+                       clipboardDebounce.stop();
+                     } else {
+                       // Sync clipboard key on resume so items copied while paused don't unexpectedly pop up
+                       actions.syncObservedClipboardKey();
+                     }
+                   });
+  if (sysCb) {
+    QObject::connect(sysCb, &KSystemClipboard::changed, &clipboardDebounce,
+                     [&clipboardDebounce, &controller, &settings, &actions, &clipboardWatchReady](QClipboard::Mode mode) {
+                       if (clipboardWatchReady
+                           && !controller.triggersPaused()
+                           && mode == QClipboard::Clipboard
+                           && settings.autoSummonOnClipboard()
+                           && !actions.isRecentInternalClipboardWrite()) {
+                         clipboardDebounce.start();
                        }
                      });
-    if (sysCb) {
-      QObject::connect(sysCb, &KSystemClipboard::changed, &clipboardDebounce,
-                       [&clipboardDebounce, &controller, &settings, &actions, &clipboardWatchReady](QClipboard::Mode mode) {
-                         if (clipboardWatchReady
-                             && !controller.triggersPaused()
-                             && mode == QClipboard::Clipboard
-                             && settings.autoSummonOnClipboard()
-                             && !actions.isRecentInternalClipboardWrite()) {
-                           clipboardDebounce.start();
-                         }
-                       });
-    }
-    if (QClipboard *cb = QGuiApplication::clipboard()) {
-      QObject::connect(cb, &QClipboard::dataChanged, &clipboardDebounce,
-                       [&clipboardDebounce, &controller, &settings, &actions, &clipboardWatchReady]() {
-                         if (clipboardWatchReady
-                             && !controller.triggersPaused()
-                             && settings.autoSummonOnClipboard()
-                             && !actions.isRecentInternalClipboardWrite()) {
-                           clipboardDebounce.start();
-                         }
-                       });
-    }
   }
-
-  if (parser.isSet(smokeExitOpt)) {
-    if (!controller.ensurePrimaryShelfWindow()
-        || !controller.ensureEdgeWindow()
-        || !controller.ensureSettingsWindow()) {
-      return 1;
-    }
-    QTimer::singleShot(150, &app, &QCoreApplication::quit);
-    return app.exec();
+  if (QClipboard *cb = QGuiApplication::clipboard()) {
+    QObject::connect(cb, &QClipboard::dataChanged, &clipboardDebounce,
+                     [&clipboardDebounce, &controller, &settings, &actions, &clipboardWatchReady]() {
+                       if (clipboardWatchReady
+                           && !controller.triggersPaused()
+                           && settings.autoSummonOnClipboard()
+                           && !actions.isRecentInternalClipboardWrite()) {
+                         clipboardDebounce.start();
+                       }
+                     });
   }
 
   controller.syncEdgeWindow();

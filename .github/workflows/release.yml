@@ -31,9 +31,36 @@ jobs:
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "tag=v${VERSION}" >> "$GITHUB_OUTPUT"
 
+  test:
+    name: Unit Tests & QML Smoke Test (Arch Linux)
+    needs: meta
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install build and test dependencies
+        run: |
+          pacman -Syu --noconfirm --needed \
+            base-devel cmake ninja extra-cmake-modules \
+            qt6-base qt6-declarative layer-shell-qt \
+            kglobalaccel ki18n kcoreaddons kguiaddons kconfig \
+            kwindowsystem kstatusnotifieritem kirigami \
+            qqc2-desktop-style tar zstd zip
+
+      - name: Build and run tests (ctest)
+        run: |
+          cmake -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/usr \
+            -DBUILD_TESTING=ON
+          cmake --build build
+          ctest --test-dir build --output-on-failure
+
   arch:
     name: Arch Linux & Tarballs (.pkg.tar.zst, -bin.tar.gz, .tar.gz)
-    needs: meta
+    needs: [meta, test]
     runs-on: ubuntu-latest
     container:
       image: archlinux:latest
@@ -49,22 +76,26 @@ jobs:
             kwindowsystem kstatusnotifieritem kirigami \
             qqc2-desktop-style tar zstd zip
 
-      - name: Configure, build, and test
+      - name: Configure and build clean Release binary
         run: |
           cmake -B build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_INSTALL_PREFIX=/usr \
-            -DBUILD_TESTING=ON
+            -DBUILD_TESTING=OFF
           cmake --build build
-          ctest --test-dir build --output-on-failure
-          QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software ./build/bin/kdropshelf --smoke-test
 
       - name: Create Precompiled Binary Bundle and Universal Tarball
         env:
           VERSION: ${{ needs.meta.outputs.version }}
         run: |
           mkdir -p out stage bundle-scripts
-          DESTDIR="${PWD}/stage" cmake --install build
+          DESTDIR="${PWD}/stage" cmake --install build --strip
+
+          BIN="${PWD}/stage/usr/bin/kdropshelf"
+          file "${BIN}" | grep -q "stripped"
+          ! file "${BIN}" | grep -q "not stripped"
+          ! readelf -S "${BIN}" | grep -Eq '\.(debug_|symtab)'
+          ! strings "${BIN}" | grep -q 'smoke-test'
 
           cat > bundle-scripts/install.sh <<'EOF'
           #!/usr/bin/env bash
@@ -126,6 +157,11 @@ jobs:
           cp -r "${PWD}" /home/builder/repo
           chown -R builder:builder /home/builder/repo
           su - builder -c "cd /home/builder/repo/packaging && makepkg -f --noconfirm"
+          BIN="/home/builder/repo/packaging/pkg/kdropshelf/usr/bin/kdropshelf"
+          file "${BIN}" | grep -q "stripped"
+          ! file "${BIN}" | grep -q "not stripped"
+          ! readelf -S "${BIN}" | grep -Eq '\.(debug_|symtab)'
+          ! strings "${BIN}" | grep -q 'smoke-test'
           cp /home/builder/repo/packaging/kdropshelf-[0-9]*.pkg.tar.zst out/
 
       - uses: actions/upload-artifact@v7
@@ -164,7 +200,7 @@ jobs:
           license=('GPL-3.0-or-later')
           provides=('kdropshelf')
           conflicts=('kdropshelf')
-          options=('!debug')
+          options=('!debug' 'strip')
           depends=('qt6-base' 'qt6-declarative' 'layer-shell-qt' 'kglobalaccel' 'ki18n' 'kcoreaddons' 'kguiaddons' 'kconfig' 'kwindowsystem' 'kstatusnotifieritem' 'kirigami')
           optdepends=('kdeconnect: share staged shelf items to paired devices' 'tar: create .tar.zst archives' 'zstd: Zstandard compression' 'zip: create .zip archives')
           source=("kdropshelf-${VERSION}-linux-x86_64-bin.tar.gz")
@@ -185,7 +221,7 @@ jobs:
 
   fedora:
     name: Fedora RPM (.rpm)
-    needs: meta
+    needs: [meta, test]
     runs-on: ubuntu-latest
     container:
       image: fedora:latest
@@ -196,27 +232,34 @@ jobs:
         run: |
           dnf install -y \
             gcc-c++ cmake ninja-build extra-cmake-modules rpm-build \
+            file binutils \
             qt6-qtbase-devel qt6-qtdeclarative-devel layer-shell-qt-devel \
             kf6-kglobalaccel-devel kf6-ki18n-devel kf6-kcoreaddons-devel \
             kf6-kguiaddons-devel kf6-kconfig-devel kf6-kwindowsystem-devel \
             kf6-kstatusnotifieritem-devel kf6-kirigami-devel \
             tar zstd zip
 
-      - name: Configure, build, and test
+      - name: Configure and build clean Release binary
         run: |
           cmake -B build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_INSTALL_PREFIX=/usr \
-            -DBUILD_TESTING=ON
+            -DBUILD_TESTING=OFF
           cmake --build build
-          ctest --test-dir build --output-on-failure
 
       - name: Build RPM package
         env:
           VERSION: ${{ needs.meta.outputs.version }}
         run: |
           mkdir -p out rpmbuild/{BUILD,RPMS,SOURCES,SPECS,SRPMS} stage
-          DESTDIR="${PWD}/stage" cmake --install build
+          DESTDIR="${PWD}/stage" cmake --install build --strip
+
+          BIN="${PWD}/stage/usr/bin/kdropshelf"
+          file "${BIN}" | grep -q "stripped"
+          ! file "${BIN}" | grep -q "not stripped"
+          ! readelf -S "${BIN}" | grep -Eq '\.(debug_|symtab)'
+          ! strings "${BIN}" | grep -q 'smoke-test'
+
           cat > rpmbuild/SPECS/kdropshelf.spec <<EOF
           %global debug_package %{nil}
           Name:           kdropshelf
@@ -256,7 +299,7 @@ jobs:
 
   debian:
     name: Debian Trixie DEB (.deb)
-    needs: meta
+    needs: [meta, test]
     runs-on: ubuntu-latest
     container:
       image: debian:trixie
@@ -267,28 +310,34 @@ jobs:
         run: |
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            build-essential cmake ninja-build extra-cmake-modules \
+            build-essential cmake ninja-build extra-cmake-modules file \
             qt6-base-dev qt6-declarative-dev \
             liblayershellqtinterface-dev libkf6globalaccel-dev \
             libkf6i18n-dev libkf6coreaddons-dev libkf6guiaddons-dev libkf6config-dev \
             libkf6windowsystem-dev libkf6statusnotifieritem-dev \
             libkirigami-dev dpkg-dev tar zstd zip
 
-      - name: Configure, build, and test
+      - name: Configure and build clean Release binary
         run: |
           cmake -B build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_INSTALL_PREFIX=/usr \
-            -DBUILD_TESTING=ON
+            -DBUILD_TESTING=OFF
           cmake --build build
-          ctest --test-dir build --output-on-failure
 
       - name: Build Debian Trixie DEB package
         env:
           VERSION: ${{ needs.meta.outputs.version }}
         run: |
           mkdir -p out pkgdeb/DEBIAN
-          DESTDIR="${PWD}/pkgdeb" cmake --install build
+          DESTDIR="${PWD}/pkgdeb" cmake --install build --strip
+
+          BIN="${PWD}/pkgdeb/usr/bin/kdropshelf"
+          file "${BIN}" | grep -q "stripped"
+          ! file "${BIN}" | grep -q "not stripped"
+          ! readelf -S "${BIN}" | grep -Eq '\.(debug_|symtab)'
+          ! strings "${BIN}" | grep -q 'smoke-test'
+
           cat > pkgdeb/DEBIAN/control <<EOF
           Package: kdropshelf
           Version: ${VERSION}-1
@@ -311,7 +360,7 @@ jobs:
 
   ubuntu:
     name: Ubuntu 25.04 DEB (.deb)
-    needs: meta
+    needs: [meta, test]
     runs-on: ubuntu-latest
     container:
       image: ubuntu:25.04
@@ -322,28 +371,34 @@ jobs:
         run: |
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            build-essential cmake ninja-build extra-cmake-modules \
+            build-essential cmake ninja-build extra-cmake-modules file \
             qt6-base-dev qt6-declarative-dev \
             liblayershellqtinterface-dev libkf6globalaccel-dev \
             libkf6i18n-dev libkf6coreaddons-dev libkf6guiaddons-dev libkf6config-dev \
             libkf6windowsystem-dev libkf6statusnotifieritem-dev \
             libkirigami-dev dpkg-dev tar zstd zip
 
-      - name: Configure, build, and test
+      - name: Configure and build clean Release binary
         run: |
           cmake -B build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_INSTALL_PREFIX=/usr \
-            -DBUILD_TESTING=ON
+            -DBUILD_TESTING=OFF
           cmake --build build
-          ctest --test-dir build --output-on-failure
 
       - name: Build Ubuntu 25.04 DEB package
         env:
           VERSION: ${{ needs.meta.outputs.version }}
         run: |
           mkdir -p out pkgdeb/DEBIAN
-          DESTDIR="${PWD}/pkgdeb" cmake --install build
+          DESTDIR="${PWD}/pkgdeb" cmake --install build --strip
+
+          BIN="${PWD}/pkgdeb/usr/bin/kdropshelf"
+          file "${BIN}" | grep -q "stripped"
+          ! file "${BIN}" | grep -q "not stripped"
+          ! readelf -S "${BIN}" | grep -Eq '\.(debug_|symtab)'
+          ! strings "${BIN}" | grep -q 'smoke-test'
+
           cat > pkgdeb/DEBIAN/control <<EOF
           Package: kdropshelf
           Version: ${VERSION}-1
@@ -378,7 +433,7 @@ jobs:
 
       - name: Generate checksums
         run: |
-          (cd release-packages && sha256sum * > SHA256SUMS.txt)
+          (cd release-packages && sha256sum * > /tmp/SHA256SUMS.txt && mv /tmp/SHA256SUMS.txt SHA256SUMS.txt)
           ls -lh release-packages
 
       - name: Publish single versioned Latest release
@@ -429,6 +484,8 @@ jobs:
             gh release edit "${TAG}" \
               --title "KDropShelf ${TAG}" \
               --notes-file release-notes.md \
+              --draft=false \
+              --prerelease=false \
               --latest
           else
             gh release create "${TAG}" release-packages/* \

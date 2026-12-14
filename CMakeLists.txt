@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(KDropShelf VERSION 0.1.4 LANGUAGES CXX)
+project(KDropShelf VERSION 0.1.5 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -12,6 +12,7 @@ set(CMAKE_MODULE_PATH ${ECM_MODULE_PATH})
 include(KDEInstallDirs)
 include(KDECMakeSettings)
 include(KDECompilerSettings NO_POLICY_SCOPE)
+include(CheckIPOSupported)
 include(CTest)
 
 find_package(Qt6 6.7 REQUIRED COMPONENTS
@@ -64,6 +65,7 @@ add_library(kdropshelf_core STATIC
 
 target_compile_definitions(kdropshelf_core PUBLIC
   KDROPSHELF_VERSION="${PROJECT_VERSION}"
+  $<$<CONFIG:Release>:QT_NO_DEBUG_OUTPUT;QT_NO_INFO_OUTPUT>
 )
 
 target_include_directories(kdropshelf_core PUBLIC
@@ -89,13 +91,11 @@ target_link_libraries(kdropshelf_core PUBLIC
   LayerShellQt::Interface
 )
 
-qt_add_executable(kdropshelf
-  src/main.cpp
-)
-
-qt_add_qml_module(kdropshelf
+qt_add_qml_module(kdropshelf_core
   URI KDropShelf
   VERSION 1.0
+  NO_PLUGIN
+  OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/KDropShelf
   QML_FILES
     src/qml/ShelfWindow.qml
     src/qml/EdgeTriggerWindow.qml
@@ -103,7 +103,7 @@ qt_add_qml_module(kdropshelf
     src/qml/ItemDelegate.qml
 )
 
-qt_add_resources(kdropshelf "tray_icons"
+qt_add_resources(kdropshelf_core "tray_icons"
   PREFIX "/icons"
   BASE "assets/icons"
   FILES
@@ -114,9 +114,18 @@ qt_add_resources(kdropshelf "tray_icons"
     assets/icons/hicolor/scalable/apps/kdropshelf.svg
 )
 
+qt_add_executable(kdropshelf
+  src/main.cpp
+)
+
 target_link_libraries(kdropshelf PRIVATE
   kdropshelf_core
 )
+
+check_ipo_supported(RESULT kdropshelf_ipo_supported OUTPUT kdropshelf_ipo_error)
+if(kdropshelf_ipo_supported)
+  set_property(TARGET kdropshelf_core kdropshelf PROPERTY INTERPROCEDURAL_OPTIMIZATION_RELEASE TRUE)
+endif()
 
 set(INSTALL_BINDIR "${CMAKE_INSTALL_FULL_BINDIR}")
 configure_file(

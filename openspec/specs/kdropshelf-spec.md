@@ -67,7 +67,7 @@ KDropShelf is a native KDE Plasma 6 Wayland floating drag-and-drop staging shelf
   - `OpenSettings()`
 
 ## 3. Acceptance Criteria
-1. Project configures and compiles cleanly with CMake + Ninja against Qt 6.12+, KF6 6.32+, and LayerShellQt 6.8+.
-2. All `Qt6::Test` unit tests (`ShelfModel`, `ShelfController`, `ActionEngine`) pass via `ctest`.
-3. Offscreen QML smoke check loads `ShelfWindow.qml`, `EdgeTriggerWindow.qml`, and `SettingsWindow.qml` without QML errors or undefined Kirigami properties.
-4. User-local install script and Arch `PKGBUILD` are complete and syntactically valid.
+1. Project configures and compiles cleanly with CMake + Ninja against Qt 6.7+, KF6 6.12+, and LayerShellQt 6.3+.
+2. All `Qt6::Test` unit tests (`ShelfModel`, `ShelfController`, `ActionEngine`, `UpdateChecker`) and the separate test-only offscreen QML smoke test (`test_qml_smoke`) pass via `ctest` without embedding any test or debug flags in the shipped `kdropshelf` binary.
+3. Release packages build with `-DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF`, Release LTO, disabled Release debug/info log macros (`QT_NO_DEBUG_OUTPUT`, `QT_NO_INFO_OUTPUT`), and stripped binaries verified free of debug sections, symbol tables, and test hooks.
+4. Linux packaging (Arch `PKGBUILD` / `-bin`, Fedora `.rpm`, Debian/Ubuntu `.deb`, tarballs) and plain-English `CHANGELOG.md` entries are complete and valid.
