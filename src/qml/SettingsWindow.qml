@@ -19,11 +19,6 @@ Kirigami.ApplicationWindow {
     }
   }
 
-  onClosing: function(close) {
-    close.accepted = false
-    settingsWindow.hide()
-  }
-
   pageStack.initialPage: Kirigami.Page {
     title: qsTr("Preferences")
     padding: 0

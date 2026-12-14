@@ -95,6 +95,15 @@ ShelfController::ShelfController(AppSettings *settings, ShelfModel *model, QObje
   m_sessionSaveTimer.setInterval(300);
   connect(&m_sessionSaveTimer, &QTimer::timeout, this, &ShelfController::saveSession);
 
+  m_qmlTrimTimer.setSingleShot(true);
+  m_qmlTrimTimer.setInterval(250);
+  connect(&m_qmlTrimTimer, &QTimer::timeout, this, [this]() {
+    if (m_qmlEngine) {
+      m_qmlEngine->trimComponentCache();
+      m_qmlEngine->collectGarbage();
+    }
+  });
+
   if (m_settings) {
     connect(m_settings, &AppSettings::edgeConfigChanged, this, &ShelfController::configureEdgeSurface);
     connect(m_settings, &AppSettings::enableBlurChanged, this, &ShelfController::updateBlurMask);
@@ -140,11 +149,20 @@ ShelfController::ShelfController(AppSettings *settings, ShelfModel *model, QObje
 }
 
 ShelfController::~ShelfController() {
+  m_qmlTrimTimer.stop();
+  if (m_ownsSettingsWindow && m_settingsWindow) {
+    m_settingsWindow->hide();
+    delete m_settingsWindow;
+  }
+  if (m_ownsEdgeWindow && m_edgeWindow) {
+    m_edgeWindow->hide();
+    delete m_edgeWindow;
+  }
   for (auto &slot : m_shelves) {
-    if (!slot || !slot->isSecondary) {
+    if (!slot) {
       continue;
     }
-    if (m_thumbnailProvider && slot->model) {
+    if (slot->isSecondary && m_thumbnailProvider && slot->model) {
       m_thumbnailProvider->removeModel(slot->model);
     }
     if (slot->window) {
@@ -153,7 +171,7 @@ ShelfController::~ShelfController() {
         delete slot->window;
       }
     }
-    if (slot->ownsModelAndActions) {
+    if (slot->isSecondary && slot->ownsModelAndActions) {
       delete slot->actions;
       delete slot->model;
     }
@@ -162,6 +180,23 @@ ShelfController::~ShelfController() {
 
 void ShelfController::setQmlEngine(QQmlApplicationEngine *engine) {
   m_qmlEngine = engine;
+}
+
+void ShelfController::setQmlEngineFactory(std::function<QQmlApplicationEngine *()> factory) {
+  m_qmlEngineFactory = std::move(factory);
+}
+
+QQmlApplicationEngine *ShelfController::ensureQmlEngine() {
+  if (!m_qmlEngine && m_qmlEngineFactory) {
+    m_qmlEngine = m_qmlEngineFactory();
+  }
+  return m_qmlEngine;
+}
+
+void ShelfController::scheduleQmlMemoryTrim() {
+  if (m_qmlEngine) {
+    m_qmlTrimTimer.start();
+  }
 }
 
 void ShelfController::setThumbnailProvider(ThumbnailImageProvider *provider) {
@@ -282,7 +317,7 @@ void ShelfController::restoreSession() {
         if (primary->model) {
           primary->model->loadFromJson(items, blobDir);
         }
-        if (pinned && primary->window) {
+        if (pinned) {
           showShelf();
         }
       }
@@ -345,6 +380,8 @@ void ShelfController::wireShelfWindow(ShelfSlot *slot, QQuickWindow *window) {
   }
 
   slot->window = window;
+  window->setPersistentSceneGraph(false);
+  window->setPersistentGraphics(false);
   const int shelfId = slot->id;
 
   connect(window, &QWindow::visibleChanged, this, [this, shelfId]() {
@@ -352,6 +389,8 @@ void ShelfController::wireShelfWindow(ShelfSlot *slot, QQuickWindow *window) {
     if (ShelfSlot *s = findShelf(shelfId)) {
       if (s->window && s->window->isVisible()) {
         updateBlurMaskFor(s);
+      } else {
+        scheduleQmlMemoryTrim();
       }
     }
   });
@@ -385,14 +424,115 @@ void ShelfController::attachShelfWindow(QQuickWindow *window) {
 
 void ShelfController::attachEdgeWindow(QQuickWindow *window) {
   m_edgeWindow = window;
+  m_ownsEdgeWindow = false;
   if (!m_edgeWindow) {
     return;
   }
+  m_edgeWindow->setPersistentSceneGraph(false);
+  m_edgeWindow->setPersistentGraphics(false);
   configureEdgeSurface();
 }
 
 void ShelfController::attachSettingsWindow(QQuickWindow *window) {
   m_settingsWindow = window;
+  m_ownsSettingsWindow = false;
+  if (m_settingsWindow) {
+    m_settingsWindow->setPersistentSceneGraph(false);
+    m_settingsWindow->setPersistentGraphics(false);
+  }
+}
+
+bool ShelfController::ensurePrimaryShelfWindow() {
+  ShelfSlot *primary = ensurePrimarySlot();
+  if (!primary) {
+    return false;
+  }
+  if (primary->window) {
+    return true;
+  }
+  QQmlApplicationEngine *engine = ensureQmlEngine();
+  if (!engine) {
+    return false;
+  }
+
+  QQmlComponent component(engine, QStringLiteral("KDropShelf"), QStringLiteral("ShelfWindow"));
+  QVariantMap props;
+  if (!primary->title.trimmed().isEmpty()) {
+    props.insert(QStringLiteral("shelfTitle"), primary->title);
+  }
+  QObject *obj = component.createWithInitialProperties(props);
+  auto *window = qobject_cast<QQuickWindow *>(obj);
+  if (!window) {
+    delete obj;
+    return false;
+  }
+  primary->ownsWindow = true;
+  wireShelfWindow(primary, window);
+  return true;
+}
+
+bool ShelfController::ensureEdgeWindow() {
+  if (m_edgeWindow) {
+    return true;
+  }
+  QQmlApplicationEngine *engine = ensureQmlEngine();
+  if (!engine) {
+    return false;
+  }
+
+  QQmlComponent component(engine, QStringLiteral("KDropShelf"), QStringLiteral("EdgeTriggerWindow"));
+  QObject *obj = component.create();
+  auto *window = qobject_cast<QQuickWindow *>(obj);
+  if (!window) {
+    delete obj;
+    return false;
+  }
+  window->setPersistentSceneGraph(false);
+  window->setPersistentGraphics(false);
+  m_edgeWindow = window;
+  m_ownsEdgeWindow = true;
+  return true;
+}
+
+bool ShelfController::ensureSettingsWindow() {
+  if (m_settingsWindow) {
+    return true;
+  }
+  QQmlApplicationEngine *engine = ensureQmlEngine();
+  if (!engine) {
+    return false;
+  }
+
+  QQmlComponent component(engine, QStringLiteral("KDropShelf"), QStringLiteral("SettingsWindow"));
+  QObject *obj = component.create();
+  auto *window = qobject_cast<QQuickWindow *>(obj);
+  if (!window) {
+    delete obj;
+    return false;
+  }
+  window->setPersistentSceneGraph(false);
+  window->setPersistentGraphics(false);
+  m_settingsWindow = window;
+  m_ownsSettingsWindow = true;
+
+  auto wasShown = std::make_shared<bool>(false);
+  connect(window, &QWindow::visibleChanged, this, [this, window, wasShown](bool visible) {
+    if (visible) {
+      *wasShown = true;
+      return;
+    }
+    if (*wasShown && m_settingsWindow == window && m_ownsSettingsWindow) {
+      m_settingsWindow = nullptr;
+      m_ownsSettingsWindow = false;
+      window->deleteLater();
+      scheduleQmlMemoryTrim();
+    }
+  });
+  return true;
+}
+
+void ShelfController::syncEdgeWindow() {
+  configureEdgeSurface();
 }
 
 bool ShelfController::shelfVisible() const {
@@ -504,8 +644,8 @@ int ShelfController::createShelf(const QString &title, int sourceShelfId) {
   }
 
   QQuickWindow *window = nullptr;
-  if (m_qmlEngine) {
-    QQmlComponent component(m_qmlEngine, QStringLiteral("KDropShelf"), QStringLiteral("ShelfWindow"));
+  if (QQmlApplicationEngine *engine = ensureQmlEngine()) {
+    QQmlComponent component(engine, QStringLiteral("KDropShelf"), QStringLiteral("ShelfWindow"));
     QVariantMap props;
     props.insert(QStringLiteral("shelfId"), newId);
     props.insert(QStringLiteral("isSecondary"), true);
@@ -611,6 +751,7 @@ void ShelfController::closeShelf(int shelfId) {
       Q_EMIT totalItemCountChanged();
       Q_EMIT shelfVisibleChanged();
       scheduleSessionSave();
+      scheduleQmlMemoryTrim();
       return;
     }
   }
@@ -662,13 +803,26 @@ void ShelfController::configureShelfSurface(ShelfSlot *slot) {
 }
 
 void ShelfController::configureEdgeSurface() {
-  if (!m_edgeWindow || !m_settings) {
+  if (!m_settings) {
     return;
   }
 
   const bool enabled = m_settings->enableEdgeZone() && !m_triggersPaused;
   if (!enabled) {
-    m_edgeWindow->hide();
+    if (m_edgeWindow) {
+      m_edgeWindow->hide();
+      if (!m_settings->enableEdgeZone() && m_ownsEdgeWindow) {
+        QQuickWindow *oldEdge = m_edgeWindow;
+        m_edgeWindow = nullptr;
+        m_ownsEdgeWindow = false;
+        oldEdge->deleteLater();
+        scheduleQmlMemoryTrim();
+      }
+    }
+    return;
+  }
+
+  if (!m_edgeWindow && !ensureEdgeWindow()) {
     return;
   }
 
@@ -798,6 +952,9 @@ void ShelfController::updateCursorPos(int globalX, int globalY) {
 }
 
 void ShelfController::summonAt(int globalX, int globalY, bool activate) {
+  if (!ensurePrimaryShelfWindow()) {
+    return;
+  }
   ShelfSlot *primary = ensurePrimarySlot();
   if (!primary || !primary->window) {
     return;
@@ -841,6 +998,9 @@ void ShelfController::summonAtEdge(int localX, int localY) {
 }
 
 void ShelfController::showShelf(bool activate) {
+  if (!ensurePrimaryShelfWindow()) {
+    return;
+  }
   ShelfSlot *primary = ensurePrimarySlot();
   if (!primary || !primary->window) {
     return;
@@ -981,7 +1141,7 @@ void ShelfController::endWindowDragFor(int shelfId) {
 }
 
 void ShelfController::openSettings() {
-  if (!m_settingsWindow) {
+  if (!ensureSettingsWindow() || !m_settingsWindow) {
     return;
   }
   m_settingsWindow->show();

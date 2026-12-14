@@ -5,6 +5,7 @@
 #include <QJsonArray>
 #include <QMimeData>
 #include <QSet>
+#include <QTimer>
 #include <QUrl>
 #include <QVector>
 
@@ -74,6 +75,7 @@ public:
   Q_INVOKABLE void removeAt(int index);
   Q_INVOKABLE void clear();
   Q_INVOKABLE bool undoLastRemoval();
+  void setUndoExpireMs(int ms);
 
   Q_INVOKABLE bool isSelected(int index) const;
   Q_INVOKABLE void selectSingle(int index);
@@ -121,6 +123,7 @@ private:
 
   QVector<ShelfItem> m_items;
   QVector<ShelfItem> m_undoSnapshot;
+  QTimer m_undoExpireTimer;
   QSet<int> m_selectedIndices;
   int m_selectionAnchor = -1;
   QString m_tempDirPath;

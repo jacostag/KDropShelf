@@ -86,6 +86,8 @@ Rectangle {
         anchors.fill: parent
         visible: delegateRoot.hasThumbnail
         source: delegateRoot.hasThumbnail ? delegateRoot.thumbnailUrl : ""
+        sourceSize.width: 64
+        sourceSize.height: 64
         fillMode: Image.PreserveAspectCrop
         asynchronous: true
         cache: false

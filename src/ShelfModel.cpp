@@ -63,9 +63,14 @@ ShelfModel::ShelfModel(const QString &tempBaseDir, QObject *parent)
       QStringLiteral("kdropshelf/%1").arg(QCoreApplication::applicationPid())
     );
   }
+
+  m_undoExpireTimer.setSingleShot(true);
+  m_undoExpireTimer.setInterval(60000);
+  connect(&m_undoExpireTimer, &QTimer::timeout, this, &ShelfModel::discardUndoSnapshot);
 }
 
 ShelfModel::~ShelfModel() {
+  m_undoExpireTimer.stop();
   discardUndoSnapshot();
   if (!m_tempDirPath.isEmpty()) {
     QDir dir(m_tempDirPath);
@@ -448,7 +453,12 @@ bool ShelfModel::replaceItemWithTempFile(int index, const QString &filePath) {
   return true;
 }
 
+void ShelfModel::setUndoExpireMs(int ms) {
+  m_undoExpireTimer.setInterval(qMax(1, ms));
+}
+
 void ShelfModel::discardUndoSnapshot() {
+  m_undoExpireTimer.stop();
   if (m_undoSnapshot.isEmpty()) {
     return;
   }
@@ -502,6 +512,7 @@ void ShelfModel::captureUndoSnapshot() {
     }
   }
   m_undoSnapshot = m_items;
+  m_undoExpireTimer.start();
   if (!hadUndo) {
     Q_EMIT undoAvailableChanged();
   }
@@ -596,6 +607,7 @@ bool ShelfModel::undoLastRemoval() {
   const bool hadSelection = !m_selectedIndices.isEmpty();
   beginResetModel();
   m_items = std::move(restored);
+  m_undoExpireTimer.stop();
   m_undoSnapshot.clear();
   m_selectedIndices.clear();
   m_selectionAnchor = -1;

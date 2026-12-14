@@ -25,7 +25,9 @@
 #include <QQmlContext>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QSGRendererInterface>
 #include <QTimer>
+#include <memory>
 
 namespace {
 
@@ -90,6 +92,10 @@ bool forwardToRunningInstance(const QCommandLineParser &parser,
 } // namespace
 
 int main(int argc, char *argv[]) {
+  if (qEnvironmentVariableIsEmpty("QSG_RHI_BACKEND") && qEnvironmentVariableIsEmpty("QT_QUICK_BACKEND")) {
+    QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
+  }
+
   QApplication app(argc, argv);
   app.setQuitOnLastWindowClosed(false);
 
@@ -149,7 +155,22 @@ int main(int argc, char *argv[]) {
   AppSettings settings;
   ShelfModel model;
   ActionEngine actions(&model, &settings);
+  // Declare engine before controller so owned QML windows are destroyed before the engine.
+  std::unique_ptr<QQmlApplicationEngine> engine;
   ShelfController controller(&settings, &model);
+  controller.setQmlEngineFactory([&engine, &settings, &model, &actions, &controller]() -> QQmlApplicationEngine * {
+    if (!engine) {
+      engine = std::make_unique<QQmlApplicationEngine>();
+      auto *thumbProvider = new ThumbnailImageProvider(&model);
+      engine->addImageProvider(QStringLiteral("shelfthumb"), thumbProvider);
+      controller.setThumbnailProvider(thumbProvider);
+      engine->rootContext()->setContextProperty(QStringLiteral("appSettings"), &settings);
+      engine->rootContext()->setContextProperty(QStringLiteral("shelfModel"), &model);
+      engine->rootContext()->setContextProperty(QStringLiteral("actionEngine"), &actions);
+      engine->rootContext()->setContextProperty(QStringLiteral("shelfController"), &controller);
+    }
+    return engine.get();
+  });
 
   QObject dbusHolder;
   DBusService dbusService(&controller, &model, &actions, &dbusHolder);
@@ -241,32 +262,19 @@ int main(int argc, char *argv[]) {
     }
   }
 
-  QQmlApplicationEngine engine;
-  auto *thumbProvider = new ThumbnailImageProvider(&model);
-  engine.addImageProvider(QStringLiteral("shelfthumb"), thumbProvider);
-  controller.setQmlEngine(&engine);
-  controller.setThumbnailProvider(thumbProvider);
-  engine.rootContext()->setContextProperty(QStringLiteral("appSettings"), &settings);
-  engine.rootContext()->setContextProperty(QStringLiteral("shelfModel"), &model);
-  engine.rootContext()->setContextProperty(QStringLiteral("actionEngine"), &actions);
-  engine.rootContext()->setContextProperty(QStringLiteral("shelfController"), &controller);
-
-  engine.loadFromModule(QStringLiteral("KDropShelf"), QStringLiteral("ShelfWindow"));
-  engine.loadFromModule(QStringLiteral("KDropShelf"), QStringLiteral("EdgeTriggerWindow"));
-  engine.loadFromModule(QStringLiteral("KDropShelf"), QStringLiteral("SettingsWindow"));
-
-  if (engine.rootObjects().size() < 3) {
-    return 1;
+  if (parser.isSet(smokeExitOpt)) {
+    if (!controller.ensurePrimaryShelfWindow()
+        || !controller.ensureEdgeWindow()
+        || !controller.ensureSettingsWindow()) {
+      return 1;
+    }
+    QTimer::singleShot(150, &app, &QCoreApplication::quit);
+    return app.exec();
   }
 
-  controller.attachShelfWindow(qobject_cast<QQuickWindow *>(engine.rootObjects().at(0)));
-  controller.attachEdgeWindow(qobject_cast<QQuickWindow *>(engine.rootObjects().at(1)));
-  controller.attachSettingsWindow(qobject_cast<QQuickWindow *>(engine.rootObjects().at(2)));
-
-  if (!parser.isSet(smokeExitOpt)) {
-    controller.restoreSession();
-    QObject::connect(&app, &QCoreApplication::aboutToQuit, &controller, &ShelfController::saveSession);
-  }
+  controller.syncEdgeWindow();
+  controller.restoreSession();
+  QObject::connect(&app, &QCoreApplication::aboutToQuit, &controller, &ShelfController::saveSession);
 
   if (parser.isSet(addOpt) || !parser.positionalArguments().isEmpty()) {
     QStringList uris = parser.values(addOpt);
@@ -284,10 +292,6 @@ int main(int argc, char *argv[]) {
     controller.createShelf(parser.value(newShelfOpt));
   } else if (parser.isSet(settingsOpt)) {
     controller.openSettings();
-  }
-
-  if (parser.isSet(smokeExitOpt)) {
-    QTimer::singleShot(150, &app, &QCoreApplication::quit);
   }
 
   return app.exec();

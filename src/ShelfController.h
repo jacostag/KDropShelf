@@ -9,6 +9,7 @@
 #include <QSize>
 #include <QString>
 #include <QTimer>
+#include <functional>
 #include <memory>
 #include <vector>
 
@@ -31,12 +32,17 @@ public:
   ~ShelfController() override;
 
   void setQmlEngine(QQmlApplicationEngine *engine);
+  void setQmlEngineFactory(std::function<QQmlApplicationEngine *()> factory);
   void setThumbnailProvider(ThumbnailImageProvider *provider);
   void setSessionStateDir(const QString &dirPath);
 
   void attachShelfWindow(QQuickWindow *window);
   void attachEdgeWindow(QQuickWindow *window);
   void attachSettingsWindow(QQuickWindow *window);
+  bool ensurePrimaryShelfWindow();
+  bool ensureEdgeWindow();
+  bool ensureSettingsWindow();
+  void syncEdgeWindow();
 
   bool shelfVisible() const;
   int shelfCount() const;
@@ -104,6 +110,8 @@ private:
 
   ShelfSlot *findShelf(int shelfId) const;
   ShelfSlot *ensurePrimarySlot();
+  QQmlApplicationEngine *ensureQmlEngine();
+  void scheduleQmlMemoryTrim();
   void wireShelfWindow(ShelfSlot *slot, QQuickWindow *window);
   void configureShelfSurface(ShelfSlot *slot);
   void configureEdgeSurface();
@@ -117,16 +125,20 @@ private:
   AppSettings *m_settings = nullptr;
   ShelfModel *m_primaryModel = nullptr;
   QQmlApplicationEngine *m_qmlEngine = nullptr;
+  std::function<QQmlApplicationEngine *()> m_qmlEngineFactory;
   ThumbnailImageProvider *m_thumbnailProvider = nullptr;
   std::vector<std::unique_ptr<ShelfSlot>> m_shelves;
   int m_nextShelfId = 1;
 
   QPointer<QQuickWindow> m_edgeWindow;
+  bool m_ownsEdgeWindow = false;
   QPointer<QQuickWindow> m_settingsWindow;
+  bool m_ownsSettingsWindow = false;
   QPoint m_lastCursorPos;
   bool m_hasCursorPos = false;
   QString m_sessionStateDir;
   QTimer m_sessionSaveTimer;
+  QTimer m_qmlTrimTimer;
   bool m_restoringSession = false;
   bool m_triggersPaused = false;
 };

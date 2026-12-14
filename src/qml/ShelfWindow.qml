@@ -31,7 +31,21 @@ Window {
   readonly property bool moveMode: appSettings.defaultDragAction === "move"
   property bool editingTitle: false
   property int editingSnippetIndex: -1
+  property string editingSnippetText: ""
+  onEditingSnippetIndexChanged: {
+    if (editingSnippetIndex < 0) {
+      editingSnippetText = ""
+      if (visible && !editingTitle && !renamingActive) {
+        card.forceActiveFocus()
+      }
+    }
+  }
   property bool renamingActive: false
+  onRenamingActiveChanged: {
+    if (!renamingActive && visible && !editingTitle && editingSnippetIndex < 0) {
+      card.forceActiveFocus()
+    }
+  }
   property int previewIndex: -1
   property var previewData: ({})
   readonly property bool overlayActive: editingSnippetIndex >= 0 || renamingActive || previewIndex >= 0 || shelfWindow.actions.lanShareActive
@@ -696,91 +710,12 @@ Window {
             }
           }
 
-          // First-Run Onboarding Card
-          ColumnLayout {
+          // First-Run Onboarding Card (lazy-loaded only while shown)
+          Loader {
             anchors.fill: parent
-            anchors.margins: 10
-            visible: shelfWindow.showOnboarding
-            spacing: 5
-
-            QQC2.Label {
-              Layout.fillWidth: true
-              text: dropArea.containsDrag ? qsTr("Release to stage your first items") : qsTr("Welcome to KDropShelf")
-              font.weight: Font.DemiBold
-              font.pixelSize: 13
-              color: dropArea.containsDrag ? Kirigami.Theme.highlightColor : Kirigami.Theme.textColor
-            }
-
-            QQC2.Label {
-              Layout.fillWidth: true
-              text: qsTr("Drop files here anytime, or summon the shelf with:")
-              font.pixelSize: 10
-              color: Kirigami.Theme.disabledTextColor
-              wrapMode: Text.WordWrap
-            }
-
-            ColumnLayout {
-              Layout.fillWidth: true
-              Layout.topMargin: 2
-              spacing: 4
-
-              Repeater {
-                model: [
-                  { icon: "preferences-desktop-keyboard", text: qsTr("Meta+Shift+D to toggle • Meta+Shift+V to paste") },
-                  { icon: "input-mouse", text: qsTr("Shake cursor rapidly to summon beside pointer") },
-                  { icon: "preferences-desktop-gestures-screenedges", text: qsTr("Drag files to the screen edge hot-strip") },
-                  { icon: "plasma", text: qsTr("Add the KDropShelf widget to your Plasma panel") }
-                ]
-                delegate: RowLayout {
-                  required property var modelData
-                  Layout.fillWidth: true
-                  spacing: 6
-
-                  Kirigami.Icon {
-                    source: modelData.icon
-                    Layout.preferredWidth: 14
-                    Layout.preferredHeight: 14
-                    color: Kirigami.Theme.highlightColor
-                  }
-
-                  QQC2.Label {
-                    Layout.fillWidth: true
-                    text: modelData.text
-                    font.pixelSize: 10
-                    elide: Text.ElideRight
-                    color: Kirigami.Theme.textColor
-                  }
-                }
-              }
-            }
-
-            Item { Layout.fillHeight: true }
-
-            RowLayout {
-              Layout.fillWidth: true
-              spacing: 6
-
-              Item { Layout.fillWidth: true }
-
-              QQC2.Button {
-                text: qsTr("Settings…")
-                flat: true
-                font.pixelSize: 11
-                implicitHeight: 26
-                onClicked: {
-                  appSettings.onboardingDismissed = true
-                  shelfController.openSettings()
-                }
-              }
-
-              QQC2.Button {
-                text: qsTr("Got it")
-                highlighted: true
-                font.pixelSize: 11
-                implicitHeight: 26
-                onClicked: appSettings.onboardingDismissed = true
-              }
-            }
+            active: shelfWindow.showOnboarding
+            visible: active
+            sourceComponent: onboardingCardComponent
           }
         }
 
@@ -988,9 +923,8 @@ Window {
                 }
                 onOpenRequested: function(rowIndex) { shelfWindow.actions.openItem(rowIndex) }
                 onEditRequested: function(rowIndex) {
-                  snippetEditorArea.text = shelfWindow.model.rawTextAt(rowIndex)
+                  shelfWindow.editingSnippetText = shelfWindow.model.rawTextAt(rowIndex)
                   shelfWindow.editingSnippetIndex = rowIndex
-                  snippetEditorArea.forceActiveFocus()
                 }
                 onImageActionRequested: function(rowIndex) {
                   imageToolsMenu.targetIndex = rowIndex
@@ -1002,415 +936,36 @@ Window {
           }
         }
 
-        // Inline Text Snippet Editor
-        Rectangle {
+        // Inline Text Snippet Editor (lazy-loaded)
+        Loader {
           anchors.fill: parent
-          visible: shelfWindow.editingSnippetIndex >= 0
-          radius: 10
-          color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.05)
-          border.width: 1
-          border.color: shelfWindow.borderColor
-
-          ColumnLayout {
-            anchors.fill: parent
-            anchors.margins: 8
-            spacing: 6
-
-            QQC2.ScrollView {
-              Layout.fillWidth: true
-              Layout.fillHeight: true
-              clip: true
-
-              QQC2.TextArea {
-                id: snippetEditorArea
-                wrapMode: TextEdit.Wrap
-                font.pixelSize: 12
-                selectByMouse: true
-                Keys.onEscapePressed: shelfWindow.editingSnippetIndex = -1
-                Keys.onReturnPressed: function(event) {
-                  if (event.modifiers & Qt.ControlModifier) {
-                    if (shelfWindow.model.updateTextAt(shelfWindow.editingSnippetIndex, snippetEditorArea.text)) {
-                      shelfWindow.editingSnippetIndex = -1
-                    }
-                    event.accepted = true
-                  } else {
-                    event.accepted = false
-                  }
-                }
-              }
-            }
-
-            RowLayout {
-              Layout.fillWidth: true
-              spacing: 4
-
-              QQC2.Button {
-                text: qsTr("Save")
-                icon.name: "dialog-ok-apply"
-                onClicked: {
-                  if (shelfWindow.model.updateTextAt(shelfWindow.editingSnippetIndex, snippetEditorArea.text)) {
-                    shelfWindow.editingSnippetIndex = -1
-                  }
-                }
-              }
-
-              QQC2.Button {
-                text: qsTr(".txt")
-                icon.name: "document-save"
-                QQC2.ToolTip.visible: hovered
-                QQC2.ToolTip.text: qsTr("Save snippet as .txt file")
-                onClicked: {
-                  shelfWindow.actions.saveTextItemAsFile(shelfWindow.editingSnippetIndex, "txt", snippetEditorArea.text)
-                  shelfWindow.editingSnippetIndex = -1
-                }
-              }
-
-              QQC2.Button {
-                text: qsTr(".md")
-                icon.name: "document-save-as"
-                QQC2.ToolTip.visible: hovered
-                QQC2.ToolTip.text: qsTr("Save snippet as .md file")
-                onClicked: {
-                  shelfWindow.actions.saveTextItemAsFile(shelfWindow.editingSnippetIndex, "md", snippetEditorArea.text)
-                  shelfWindow.editingSnippetIndex = -1
-                }
-              }
-
-              Item { Layout.fillWidth: true }
-
-              QQC2.ToolButton {
-                icon.name: "dialog-cancel"
-                display: QQC2.AbstractButton.IconOnly
-                QQC2.ToolTip.visible: hovered
-                QQC2.ToolTip.text: qsTr("Cancel")
-                onClicked: shelfWindow.editingSnippetIndex = -1
-              }
-            }
-          }
+          active: shelfWindow.editingSnippetIndex >= 0
+          visible: active
+          sourceComponent: snippetEditorComponent
         }
 
-        // Inline Batch Rename Panel
-        Rectangle {
+        // Inline Batch Rename Panel (lazy-loaded)
+        Loader {
           anchors.fill: parent
-          visible: shelfWindow.renamingActive && !shelfWindow.actions.lanShareActive
-          radius: 10
-          color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.05)
-          border.width: 1
-          border.color: shelfWindow.borderColor
-
-          ColumnLayout {
-            anchors.fill: parent
-            anchors.margins: 10
-            spacing: 6
-
-            QQC2.Label {
-              text: qsTr("Batch Rename (Non-Destructive)")
-              font.weight: Font.DemiBold
-              font.pixelSize: 12
-              color: Kirigami.Theme.textColor
-            }
-
-            RowLayout {
-              Layout.fillWidth: true
-              spacing: 6
-
-              QQC2.TextField {
-                id: renamePrefixField
-                Layout.fillWidth: true
-                placeholderText: qsTr("Prefix (e.g. photo)")
-                font.pixelSize: 11
-              }
-
-              QQC2.TextField {
-                id: renameSuffixField
-                Layout.fillWidth: true
-                placeholderText: qsTr("Suffix (optional)")
-                font.pixelSize: 11
-              }
-            }
-
-            RowLayout {
-              Layout.fillWidth: true
-              spacing: 10
-
-              QQC2.CheckBox {
-                id: renameSeqCheck
-                text: qsTr("Sequential (01, 02...)")
-                checked: true
-                font.pixelSize: 11
-              }
-
-              QQC2.CheckBox {
-                id: renameNormCheck
-                text: qsTr("Normalize")
-                checked: true
-                font.pixelSize: 11
-              }
-            }
-
-            QQC2.Label {
-              Layout.fillWidth: true
-              text: shelfWindow.actions.previewBatchRename(
-                renamePrefixField.text,
-                renameSuffixField.text,
-                renameSeqCheck.checked,
-                renameNormCheck.checked
-              )
-              font.pixelSize: 10
-              elide: Text.ElideMiddle
-              color: Kirigami.Theme.disabledTextColor
-            }
-
-            Item { Layout.fillHeight: true }
-
-            RowLayout {
-              Layout.fillWidth: true
-              spacing: 6
-
-              QQC2.Button {
-                text: qsTr("Apply Rename")
-                icon.name: "dialog-ok-apply"
-                onClicked: {
-                  shelfWindow.actions.batchRename(
-                    renamePrefixField.text,
-                    renameSuffixField.text,
-                    renameSeqCheck.checked,
-                    renameNormCheck.checked
-                  )
-                  shelfWindow.renamingActive = false
-                }
-              }
-
-              Item { Layout.fillWidth: true }
-
-              QQC2.ToolButton {
-                icon.name: "dialog-cancel"
-                display: QQC2.AbstractButton.IconOnly
-                QQC2.ToolTip.visible: hovered
-                QQC2.ToolTip.text: qsTr("Cancel")
-                onClicked: shelfWindow.renamingActive = false
-              }
-            }
-          }
+          active: shelfWindow.renamingActive && !shelfWindow.actions.lanShareActive
+          visible: active
+          sourceComponent: batchRenameComponent
         }
 
-        // Inline Temporary LAN Share (QR Code) Panel
-        Rectangle {
+        // Inline Temporary LAN Share (QR Code) Panel (lazy-loaded)
+        Loader {
           anchors.fill: parent
-          visible: shelfWindow.actions.lanShareActive
-          radius: 10
-          color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.05)
-          border.width: 1
-          border.color: Kirigami.Theme.highlightColor
-
-          ColumnLayout {
-            anchors.fill: parent
-            anchors.margins: 10
-            spacing: 6
-
-            QQC2.Label {
-              Layout.alignment: Qt.AlignHCenter
-              text: qsTr("Scan QR on Wi-Fi to Download")
-              font.weight: Font.DemiBold
-              font.pixelSize: 12
-              color: Kirigami.Theme.textColor
-            }
-
-            Image {
-              Layout.alignment: Qt.AlignHCenter
-              Layout.preferredWidth: 146
-              Layout.preferredHeight: 146
-              source: shelfWindow.actions.lanShareQrDataUrl
-              fillMode: Image.PreserveAspectFit
-              smooth: false
-              cache: false
-            }
-
-            QQC2.Label {
-              Layout.fillWidth: true
-              horizontalAlignment: Text.AlignHCenter
-              text: shelfWindow.actions.lanShareUrl
-              font.pixelSize: 10
-              elide: Text.ElideMiddle
-              color: Kirigami.Theme.disabledTextColor
-            }
-
-            RowLayout {
-              Layout.fillWidth: true
-              spacing: 6
-
-              QQC2.Button {
-                Layout.fillWidth: true
-                text: qsTr("Copy URL")
-                icon.name: "edit-copy"
-                onClicked: shelfWindow.actions.copyLanShareUrl()
-              }
-
-              QQC2.Button {
-                Layout.fillWidth: true
-                text: qsTr("Stop Share")
-                icon.name: "media-playback-stop"
-                onClicked: shelfWindow.actions.stopLanShare()
-              }
-            }
-          }
+          active: shelfWindow.actions.lanShareActive
+          visible: active
+          sourceComponent: lanShareComponent
         }
 
-        // Inline Quick Look Preview Panel (Spacebar)
-        Rectangle {
+        // Inline Quick Look Preview Panel (lazy-loaded)
+        Loader {
           anchors.fill: parent
-          visible: shelfWindow.previewIndex >= 0 && !shelfWindow.actions.lanShareActive
-          radius: 10
-          color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.05)
-          border.width: 1
-          border.color: Kirigami.Theme.highlightColor
-
-          ColumnLayout {
-            anchors.fill: parent
-            anchors.margins: 8
-            spacing: 6
-
-            RowLayout {
-              Layout.fillWidth: true
-              spacing: 4
-
-              QQC2.Label {
-                Layout.fillWidth: true
-                text: shelfWindow.previewData.title || ""
-                font.weight: Font.DemiBold
-                font.pixelSize: 12
-                elide: Text.ElideMiddle
-                color: Kirigami.Theme.textColor
-              }
-
-              QQC2.Label {
-                visible: shelfWindow.model.count > 1
-                text: qsTr("%1/%2").arg(shelfWindow.previewIndex + 1).arg(shelfWindow.model.count)
-                font.pixelSize: 10
-                color: Kirigami.Theme.disabledTextColor
-              }
-
-              QQC2.ToolButton {
-                visible: shelfWindow.model.count > 1
-                enabled: shelfWindow.previewIndex > 0
-                icon.name: "go-previous"
-                display: QQC2.AbstractButton.IconOnly
-                flat: true
-                implicitWidth: 24
-                implicitHeight: 24
-                onClicked: shelfWindow.openPreview(shelfWindow.previewIndex - 1)
-              }
-
-              QQC2.ToolButton {
-                visible: shelfWindow.model.count > 1
-                enabled: shelfWindow.previewIndex < shelfWindow.model.count - 1
-                icon.name: "go-next"
-                display: QQC2.AbstractButton.IconOnly
-                flat: true
-                implicitWidth: 24
-                implicitHeight: 24
-                onClicked: shelfWindow.openPreview(shelfWindow.previewIndex + 1)
-              }
-
-              QQC2.ToolButton {
-                icon.name: "document-open"
-                display: QQC2.AbstractButton.IconOnly
-                flat: true
-                implicitWidth: 24
-                implicitHeight: 24
-                QQC2.ToolTip.visible: hovered
-                QQC2.ToolTip.text: qsTr("Open / Copy")
-                onClicked: shelfWindow.actions.openItem(shelfWindow.previewIndex)
-              }
-
-              QQC2.ToolButton {
-                icon.name: "window-close"
-                display: QQC2.AbstractButton.IconOnly
-                flat: true
-                implicitWidth: 24
-                implicitHeight: 24
-                QQC2.ToolTip.visible: hovered
-                QQC2.ToolTip.text: qsTr("Close preview (Space / Esc)")
-                onClicked: {
-                  shelfWindow.previewIndex = -1
-                  shelfWindow.previewData = ({})
-                }
-              }
-            }
-
-            // Image or PDF Page 1 preview
-            Rectangle {
-              Layout.fillWidth: true
-              Layout.fillHeight: true
-              visible: shelfWindow.previewData.mode === "image"
-              radius: 8
-              clip: true
-              color: Qt.rgba(0, 0, 0, 0.25)
-
-              Image {
-                anchors.fill: parent
-                anchors.margins: 4
-                source: shelfWindow.previewData.imageSource || ""
-                fillMode: Image.PreserveAspectFit
-                asynchronous: true
-                cache: false
-              }
-            }
-
-            // Text / Code snippet preview
-            QQC2.ScrollView {
-              Layout.fillWidth: true
-              Layout.fillHeight: true
-              visible: shelfWindow.previewData.mode === "text"
-              clip: true
-
-              QQC2.TextArea {
-                readOnly: true
-                selectByMouse: true
-                wrapMode: TextEdit.Wrap
-                font.pixelSize: 11
-                text: shelfWindow.previewData.textContent || ""
-              }
-            }
-
-            // Generic file / folder / URL metadata card
-            ColumnLayout {
-              Layout.fillWidth: true
-              Layout.fillHeight: true
-              visible: shelfWindow.previewData.mode === "meta"
-              spacing: 8
-
-              Item { Layout.fillHeight: true }
-
-              Kirigami.Icon {
-                Layout.alignment: Qt.AlignHCenter
-                source: shelfWindow.previewData.iconName || "application-octet-stream"
-                width: 48
-                height: 48
-              }
-
-              QQC2.Label {
-                Layout.fillWidth: true
-                horizontalAlignment: Text.AlignHCenter
-                text: shelfWindow.previewData.detail || ""
-                font.pixelSize: 10
-                wrapMode: Text.WrapAnywhere
-                maximumLineCount: 3
-                elide: Text.ElideMiddle
-                color: Kirigami.Theme.disabledTextColor
-              }
-
-              Item { Layout.fillHeight: true }
-            }
-
-            QQC2.Label {
-              Layout.fillWidth: true
-              text: shelfWindow.previewData.subtitle || ""
-              font.pixelSize: 10
-              elide: Text.ElideRight
-              color: Kirigami.Theme.disabledTextColor
-            }
-          }
+          active: shelfWindow.previewIndex >= 0 && !shelfWindow.actions.lanShareActive
+          visible: active
+          sourceComponent: quickLookComponent
         }
       }
 
@@ -1593,6 +1148,514 @@ Window {
             QQC2.ToolTip.text: qsTr("Clear shelf")
             onClicked: shelfWindow.model.clear()
           }
+        }
+      }
+    }
+  }
+
+  Component {
+    id: onboardingCardComponent
+
+    ColumnLayout {
+      anchors.fill: parent
+      anchors.margins: 10
+      spacing: 5
+
+      QQC2.Label {
+        Layout.fillWidth: true
+        text: dropArea.containsDrag ? qsTr("Release to stage your first items") : qsTr("Welcome to KDropShelf")
+        font.weight: Font.DemiBold
+        font.pixelSize: 13
+        color: dropArea.containsDrag ? Kirigami.Theme.highlightColor : Kirigami.Theme.textColor
+      }
+
+      QQC2.Label {
+        Layout.fillWidth: true
+        text: qsTr("Drop files here anytime, or summon the shelf with:")
+        font.pixelSize: 10
+        color: Kirigami.Theme.disabledTextColor
+        wrapMode: Text.WordWrap
+      }
+
+      ColumnLayout {
+        Layout.fillWidth: true
+        Layout.topMargin: 2
+        spacing: 4
+
+        Repeater {
+          model: [
+            { icon: "preferences-desktop-keyboard", text: qsTr("Meta+Shift+D to toggle • Meta+Shift+V to paste") },
+            { icon: "input-mouse", text: qsTr("Shake cursor rapidly to summon beside pointer") },
+            { icon: "preferences-desktop-gestures-screenedges", text: qsTr("Drag files to the screen edge hot-strip") },
+            { icon: "plasma", text: qsTr("Add the KDropShelf widget to your Plasma panel") }
+          ]
+          delegate: RowLayout {
+            required property var modelData
+            Layout.fillWidth: true
+            spacing: 6
+
+            Kirigami.Icon {
+              source: modelData.icon
+              Layout.preferredWidth: 14
+              Layout.preferredHeight: 14
+              color: Kirigami.Theme.highlightColor
+            }
+
+            QQC2.Label {
+              Layout.fillWidth: true
+              text: modelData.text
+              font.pixelSize: 10
+              elide: Text.ElideRight
+              color: Kirigami.Theme.textColor
+            }
+          }
+        }
+      }
+
+      Item { Layout.fillHeight: true }
+
+      RowLayout {
+        Layout.fillWidth: true
+        spacing: 6
+
+        Item { Layout.fillWidth: true }
+
+        QQC2.Button {
+          text: qsTr("Settings…")
+          flat: true
+          font.pixelSize: 11
+          implicitHeight: 26
+          onClicked: {
+            appSettings.onboardingDismissed = true
+            shelfController.openSettings()
+          }
+        }
+
+        QQC2.Button {
+          text: qsTr("Got it")
+          highlighted: true
+          font.pixelSize: 11
+          implicitHeight: 26
+          onClicked: appSettings.onboardingDismissed = true
+        }
+      }
+    }
+  }
+
+  Component {
+    id: snippetEditorComponent
+
+    Rectangle {
+      radius: 10
+      color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.05)
+      border.width: 1
+      border.color: shelfWindow.borderColor
+
+      ColumnLayout {
+        anchors.fill: parent
+        anchors.margins: 8
+        spacing: 6
+
+        QQC2.ScrollView {
+          Layout.fillWidth: true
+          Layout.fillHeight: true
+          clip: true
+
+          QQC2.TextArea {
+            id: snippetEditorArea
+            text: shelfWindow.editingSnippetText
+            wrapMode: TextEdit.Wrap
+            font.pixelSize: 12
+            selectByMouse: true
+            Component.onCompleted: forceActiveFocus()
+            Keys.onEscapePressed: shelfWindow.editingSnippetIndex = -1
+            Keys.onReturnPressed: function(event) {
+              if (event.modifiers & Qt.ControlModifier) {
+                if (shelfWindow.model.updateTextAt(shelfWindow.editingSnippetIndex, snippetEditorArea.text)) {
+                  shelfWindow.editingSnippetIndex = -1
+                }
+                event.accepted = true
+              } else {
+                event.accepted = false
+              }
+            }
+          }
+        }
+
+        RowLayout {
+          Layout.fillWidth: true
+          spacing: 4
+
+          QQC2.Button {
+            text: qsTr("Save")
+            icon.name: "dialog-ok-apply"
+            onClicked: {
+              if (shelfWindow.model.updateTextAt(shelfWindow.editingSnippetIndex, snippetEditorArea.text)) {
+                shelfWindow.editingSnippetIndex = -1
+              }
+            }
+          }
+
+          QQC2.Button {
+            text: qsTr(".txt")
+            icon.name: "document-save"
+            QQC2.ToolTip.visible: hovered
+            QQC2.ToolTip.text: qsTr("Save snippet as .txt file")
+            onClicked: {
+              shelfWindow.actions.saveTextItemAsFile(shelfWindow.editingSnippetIndex, "txt", snippetEditorArea.text)
+              shelfWindow.editingSnippetIndex = -1
+            }
+          }
+
+          QQC2.Button {
+            text: qsTr(".md")
+            icon.name: "document-save-as"
+            QQC2.ToolTip.visible: hovered
+            QQC2.ToolTip.text: qsTr("Save snippet as .md file")
+            onClicked: {
+              shelfWindow.actions.saveTextItemAsFile(shelfWindow.editingSnippetIndex, "md", snippetEditorArea.text)
+              shelfWindow.editingSnippetIndex = -1
+            }
+          }
+
+          Item { Layout.fillWidth: true }
+
+          QQC2.ToolButton {
+            icon.name: "dialog-cancel"
+            display: QQC2.AbstractButton.IconOnly
+            QQC2.ToolTip.visible: hovered
+            QQC2.ToolTip.text: qsTr("Cancel")
+            onClicked: shelfWindow.editingSnippetIndex = -1
+          }
+        }
+      }
+    }
+  }
+
+  Component {
+    id: batchRenameComponent
+
+    Rectangle {
+      radius: 10
+      color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.05)
+      border.width: 1
+      border.color: shelfWindow.borderColor
+
+      ColumnLayout {
+        anchors.fill: parent
+        anchors.margins: 10
+        spacing: 6
+
+        QQC2.Label {
+          text: qsTr("Batch Rename (Non-Destructive)")
+          font.weight: Font.DemiBold
+          font.pixelSize: 12
+          color: Kirigami.Theme.textColor
+        }
+
+        RowLayout {
+          Layout.fillWidth: true
+          spacing: 6
+
+          QQC2.TextField {
+            id: renamePrefixField
+            Layout.fillWidth: true
+            placeholderText: qsTr("Prefix (e.g. photo)")
+            font.pixelSize: 11
+          }
+
+          QQC2.TextField {
+            id: renameSuffixField
+            Layout.fillWidth: true
+            placeholderText: qsTr("Suffix (optional)")
+            font.pixelSize: 11
+          }
+        }
+
+        RowLayout {
+          Layout.fillWidth: true
+          spacing: 10
+
+          QQC2.CheckBox {
+            id: renameSeqCheck
+            text: qsTr("Sequential (01, 02...)")
+            checked: true
+            font.pixelSize: 11
+          }
+
+          QQC2.CheckBox {
+            id: renameNormCheck
+            text: qsTr("Normalize")
+            checked: true
+            font.pixelSize: 11
+          }
+        }
+
+        QQC2.Label {
+          Layout.fillWidth: true
+          text: shelfWindow.actions.previewBatchRename(
+            renamePrefixField.text,
+            renameSuffixField.text,
+            renameSeqCheck.checked,
+            renameNormCheck.checked
+          )
+          font.pixelSize: 10
+          elide: Text.ElideMiddle
+          color: Kirigami.Theme.disabledTextColor
+        }
+
+        Item { Layout.fillHeight: true }
+
+        RowLayout {
+          Layout.fillWidth: true
+          spacing: 6
+
+          QQC2.Button {
+            text: qsTr("Apply Rename")
+            icon.name: "dialog-ok-apply"
+            onClicked: {
+              shelfWindow.actions.batchRename(
+                renamePrefixField.text,
+                renameSuffixField.text,
+                renameSeqCheck.checked,
+                renameNormCheck.checked
+              )
+              shelfWindow.renamingActive = false
+            }
+          }
+
+          Item { Layout.fillWidth: true }
+
+          QQC2.ToolButton {
+            icon.name: "dialog-cancel"
+            display: QQC2.AbstractButton.IconOnly
+            QQC2.ToolTip.visible: hovered
+            QQC2.ToolTip.text: qsTr("Cancel")
+            onClicked: shelfWindow.renamingActive = false
+          }
+        }
+      }
+    }
+  }
+
+  Component {
+    id: lanShareComponent
+
+    Rectangle {
+      radius: 10
+      color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.05)
+      border.width: 1
+      border.color: Kirigami.Theme.highlightColor
+
+      ColumnLayout {
+        anchors.fill: parent
+        anchors.margins: 10
+        spacing: 6
+
+        QQC2.Label {
+          Layout.alignment: Qt.AlignHCenter
+          text: qsTr("Scan QR on Wi-Fi to Download")
+          font.weight: Font.DemiBold
+          font.pixelSize: 12
+          color: Kirigami.Theme.textColor
+        }
+
+        Image {
+          Layout.alignment: Qt.AlignHCenter
+          Layout.preferredWidth: 146
+          Layout.preferredHeight: 146
+          source: shelfWindow.actions.lanShareQrDataUrl
+          fillMode: Image.PreserveAspectFit
+          smooth: false
+          cache: false
+        }
+
+        QQC2.Label {
+          Layout.fillWidth: true
+          horizontalAlignment: Text.AlignHCenter
+          text: shelfWindow.actions.lanShareUrl
+          font.pixelSize: 10
+          elide: Text.ElideMiddle
+          color: Kirigami.Theme.disabledTextColor
+        }
+
+        RowLayout {
+          Layout.fillWidth: true
+          spacing: 6
+
+          QQC2.Button {
+            Layout.fillWidth: true
+            text: qsTr("Copy URL")
+            icon.name: "edit-copy"
+            onClicked: shelfWindow.actions.copyLanShareUrl()
+          }
+
+          QQC2.Button {
+            Layout.fillWidth: true
+            text: qsTr("Stop Share")
+            icon.name: "media-playback-stop"
+            onClicked: shelfWindow.actions.stopLanShare()
+          }
+        }
+      }
+    }
+  }
+
+  Component {
+    id: quickLookComponent
+
+    Rectangle {
+      radius: 10
+      color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.05)
+      border.width: 1
+      border.color: Kirigami.Theme.highlightColor
+
+      ColumnLayout {
+        anchors.fill: parent
+        anchors.margins: 8
+        spacing: 6
+
+        RowLayout {
+          Layout.fillWidth: true
+          spacing: 4
+
+          QQC2.Label {
+            Layout.fillWidth: true
+            text: shelfWindow.previewData.title || ""
+            font.weight: Font.DemiBold
+            font.pixelSize: 12
+            elide: Text.ElideMiddle
+            color: Kirigami.Theme.textColor
+          }
+
+          QQC2.Label {
+            visible: shelfWindow.model.count > 1
+            text: qsTr("%1/%2").arg(shelfWindow.previewIndex + 1).arg(shelfWindow.model.count)
+            font.pixelSize: 10
+            color: Kirigami.Theme.disabledTextColor
+          }
+
+          QQC2.ToolButton {
+            visible: shelfWindow.model.count > 1
+            enabled: shelfWindow.previewIndex > 0
+            icon.name: "go-previous"
+            display: QQC2.AbstractButton.IconOnly
+            flat: true
+            implicitWidth: 24
+            implicitHeight: 24
+            onClicked: shelfWindow.openPreview(shelfWindow.previewIndex - 1)
+          }
+
+          QQC2.ToolButton {
+            visible: shelfWindow.model.count > 1
+            enabled: shelfWindow.previewIndex < shelfWindow.model.count - 1
+            icon.name: "go-next"
+            display: QQC2.AbstractButton.IconOnly
+            flat: true
+            implicitWidth: 24
+            implicitHeight: 24
+            onClicked: shelfWindow.openPreview(shelfWindow.previewIndex + 1)
+          }
+
+          QQC2.ToolButton {
+            icon.name: "document-open"
+            display: QQC2.AbstractButton.IconOnly
+            flat: true
+            implicitWidth: 24
+            implicitHeight: 24
+            QQC2.ToolTip.visible: hovered
+            QQC2.ToolTip.text: qsTr("Open / Copy")
+            onClicked: shelfWindow.actions.openItem(shelfWindow.previewIndex)
+          }
+
+          QQC2.ToolButton {
+            icon.name: "window-close"
+            display: QQC2.AbstractButton.IconOnly
+            flat: true
+            implicitWidth: 24
+            implicitHeight: 24
+            QQC2.ToolTip.visible: hovered
+            QQC2.ToolTip.text: qsTr("Close preview (Space / Esc)")
+            onClicked: {
+              shelfWindow.previewIndex = -1
+              shelfWindow.previewData = ({})
+            }
+          }
+        }
+
+        // Image or PDF Page 1 preview
+        Rectangle {
+          Layout.fillWidth: true
+          Layout.fillHeight: true
+          visible: shelfWindow.previewData.mode === "image"
+          radius: 8
+          clip: true
+          color: Qt.rgba(0, 0, 0, 0.25)
+
+          Image {
+            anchors.fill: parent
+            anchors.margins: 4
+            source: shelfWindow.previewData.imageSource || ""
+            sourceSize.width: 640
+            sourceSize.height: 640
+            fillMode: Image.PreserveAspectFit
+            asynchronous: true
+            cache: false
+          }
+        }
+
+        // Text / Code snippet preview
+        QQC2.ScrollView {
+          Layout.fillWidth: true
+          Layout.fillHeight: true
+          visible: shelfWindow.previewData.mode === "text"
+          clip: true
+
+          QQC2.TextArea {
+            readOnly: true
+            selectByMouse: true
+            wrapMode: TextEdit.Wrap
+            font.pixelSize: 11
+            text: shelfWindow.previewData.textContent || ""
+          }
+        }
+
+        // Generic file / folder / URL metadata card
+        ColumnLayout {
+          Layout.fillWidth: true
+          Layout.fillHeight: true
+          visible: shelfWindow.previewData.mode === "meta"
+          spacing: 8
+
+          Item { Layout.fillHeight: true }
+
+          Kirigami.Icon {
+            Layout.alignment: Qt.AlignHCenter
+            source: shelfWindow.previewData.iconName || "application-octet-stream"
+            width: 48
+            height: 48
+          }
+
+          QQC2.Label {
+            Layout.fillWidth: true
+            horizontalAlignment: Text.AlignHCenter
+            text: shelfWindow.previewData.detail || ""
+            font.pixelSize: 10
+            wrapMode: Text.WrapAnywhere
+            maximumLineCount: 3
+            elide: Text.ElideMiddle
+            color: Kirigami.Theme.disabledTextColor
+          }
+
+          Item { Layout.fillHeight: true }
+        }
+
+        QQC2.Label {
+          Layout.fillWidth: true
+          text: shelfWindow.previewData.subtitle || ""
+          font.pixelSize: 10
+          elide: Text.ElideRight
+          color: Kirigami.Theme.disabledTextColor
         }
       }
     }

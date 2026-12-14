@@ -272,6 +272,14 @@ private Q_SLOTS:
     QVERIFY(model.undoLastRemoval());
     QCOMPARE(model.count(), 3);
     QVERIFY(!model.canUndo());
+
+    // Undo snapshot expires automatically after timeout and cleans up temp files
+    model.setUndoExpireMs(40);
+    model.clear();
+    QVERIFY(model.canUndo());
+    QVERIFY(QFile::exists(tempImgPath));
+    QTRY_VERIFY_WITH_TIMEOUT(!model.canUndo(), 2000);
+    QVERIFY(!QFile::exists(tempImgPath));
   }
 };
 

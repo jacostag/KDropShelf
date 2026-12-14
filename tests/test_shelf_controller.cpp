@@ -315,6 +315,39 @@ private Q_SLOTS:
     controller.summonAtEdge(5, 200);
     QVERIFY(controller.shelfVisible());
   }
+
+  void testLazyQmlEngineAndNonPersistentWindows() {
+    QTemporaryDir workDir;
+    QVERIFY(workDir.isValid());
+
+    AppSettings settings(workDir.filePath(QStringLiteral("testrc")), false);
+    settings.setEnableEdgeZone(false);
+
+    ShelfController controller(&settings, nullptr);
+    int factoryCalls = 0;
+    controller.setQmlEngineFactory([&factoryCalls]() -> QQmlApplicationEngine * {
+      ++factoryCalls;
+      return nullptr;
+    });
+
+    // With edge zone disabled, syncEdgeWindow() must not trigger QML engine creation
+    controller.syncEdgeWindow();
+    QCOMPARE(factoryCalls, 0);
+
+    // Attached windows get non-persistent scene graph/graphics configured
+    QQuickWindow shelfWin;
+    QQuickWindow edgeWin;
+    QQuickWindow settingsWin;
+    controller.attachShelfWindow(&shelfWin);
+    controller.attachEdgeWindow(&edgeWin);
+    controller.attachSettingsWindow(&settingsWin);
+    QVERIFY(!shelfWin.isPersistentSceneGraph());
+    QVERIFY(!shelfWin.isPersistentGraphics());
+    QVERIFY(!edgeWin.isPersistentSceneGraph());
+    QVERIFY(!edgeWin.isPersistentGraphics());
+    QVERIFY(!settingsWin.isPersistentSceneGraph());
+    QVERIFY(!settingsWin.isPersistentGraphics());
+  }
 };
 
 QTEST_MAIN(TestShelfController)
