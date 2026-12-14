@@ -9,6 +9,7 @@
 #include <QPoint>
 #include <QQuickWindow>
 #include <QRect>
+#include <QSignalSpy>
 #include <QSize>
 #include <QTemporaryDir>
 #include <QTest>
@@ -270,6 +271,48 @@ private Q_SLOTS:
       AppSettings reloaded(rcPath, false);
       QVERIFY(reloaded.onboardingDismissed());
     }
+  }
+
+  void testTriggersPausedToggleAndEdgeGuard() {
+    QTemporaryDir workDir;
+    QVERIFY(workDir.isValid());
+
+    AppSettings settings(workDir.filePath(QStringLiteral("testrc")), false);
+    ShelfController controller(&settings, nullptr);
+
+    QQuickWindow shelfWin;
+    shelfWin.resize(348, 276);
+    controller.attachShelfWindow(&shelfWin);
+
+    QQuickWindow edgeWin;
+    edgeWin.resize(10, 600);
+    controller.attachEdgeWindow(&edgeWin);
+
+    QSignalSpy pausedSpy(&controller, &ShelfController::triggersPausedChanged);
+    QVERIFY(!controller.triggersPaused());
+
+    // Pause triggers: edge summon is blocked while manual toggleShelf still works
+    controller.toggleTriggersPaused();
+    QVERIFY(controller.triggersPaused());
+    QCOMPARE(pausedSpy.count(), 1);
+    QVERIFY(!edgeWin.isVisible());
+
+    controller.summonAtEdge(5, 200);
+    QVERIFY(!controller.shelfVisible());
+
+    // Manual toggleShelf still works while triggers are paused
+    controller.toggleShelf();
+    QVERIFY(controller.shelfVisible());
+    controller.hideShelf();
+    QVERIFY(!controller.shelfVisible());
+
+    // Re-enable triggers: edge summon works again
+    controller.toggleTriggersPaused();
+    QVERIFY(!controller.triggersPaused());
+    QCOMPARE(pausedSpy.count(), 2);
+
+    controller.summonAtEdge(5, 200);
+    QVERIFY(controller.shelfVisible());
   }
 };
 

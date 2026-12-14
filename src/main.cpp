@@ -163,7 +163,7 @@ int main(int argc, char *argv[]) {
   toggleAction->setObjectName(QStringLiteral("toggle-shelf"));
   KGlobalAccel::setGlobalShortcut(toggleAction, QKeySequence(QStringLiteral("Meta+Shift+D")));
   QObject::connect(toggleAction, &QAction::triggered, &controller, [&controller, &settings]() {
-    if (settings.enableGlobalShortcut()) {
+    if (settings.enableGlobalShortcut() && !controller.triggersPaused()) {
       controller.toggleShelf();
     }
   });
@@ -172,7 +172,7 @@ int main(int argc, char *argv[]) {
   pasteAction->setObjectName(QStringLiteral("paste-clipboard-to-shelf"));
   KGlobalAccel::setGlobalShortcut(pasteAction, QKeySequence(QStringLiteral("Meta+Shift+V")));
   QObject::connect(pasteAction, &QAction::triggered, &controller, [&controller, &actions, &settings]() {
-    if (settings.enableGlobalShortcut()) {
+    if (settings.enableGlobalShortcut() && !controller.triggersPaused()) {
       actions.pasteClipboard(false);
       controller.showShelf(true);
     }
@@ -182,7 +182,9 @@ int main(int argc, char *argv[]) {
   clipboardDebounce.setSingleShot(true);
   clipboardDebounce.setInterval(80);
   QObject::connect(&clipboardDebounce, &QTimer::timeout, &controller, [&controller, &actions, &settings]() {
-    if (!settings.autoSummonOnClipboard() || actions.isRecentInternalClipboardWrite()) {
+    if (controller.triggersPaused()
+        || !settings.autoSummonOnClipboard()
+        || actions.isRecentInternalClipboardWrite()) {
       return;
     }
     if (actions.stageClipboardFromWatch() > 0) {
@@ -205,10 +207,20 @@ int main(int argc, char *argv[]) {
         actions.syncObservedClipboardKey();
       }
     });
+    QObject::connect(&controller, &ShelfController::triggersPausedChanged, &actions,
+                     [&controller, &actions, &clipboardDebounce]() {
+                       if (controller.triggersPaused()) {
+                         clipboardDebounce.stop();
+                       } else {
+                         // Sync clipboard key on resume so items copied while paused don't unexpectedly pop up
+                         actions.syncObservedClipboardKey();
+                       }
+                     });
     if (sysCb) {
       QObject::connect(sysCb, &KSystemClipboard::changed, &clipboardDebounce,
-                       [&clipboardDebounce, &settings, &actions, &clipboardWatchReady](QClipboard::Mode mode) {
+                       [&clipboardDebounce, &controller, &settings, &actions, &clipboardWatchReady](QClipboard::Mode mode) {
                          if (clipboardWatchReady
+                             && !controller.triggersPaused()
                              && mode == QClipboard::Clipboard
                              && settings.autoSummonOnClipboard()
                              && !actions.isRecentInternalClipboardWrite()) {
@@ -218,8 +230,9 @@ int main(int argc, char *argv[]) {
     }
     if (QClipboard *cb = QGuiApplication::clipboard()) {
       QObject::connect(cb, &QClipboard::dataChanged, &clipboardDebounce,
-                       [&clipboardDebounce, &settings, &actions, &clipboardWatchReady]() {
+                       [&clipboardDebounce, &controller, &settings, &actions, &clipboardWatchReady]() {
                          if (clipboardWatchReady
+                             && !controller.triggersPaused()
                              && settings.autoSummonOnClipboard()
                              && !actions.isRecentInternalClipboardWrite()) {
                            clipboardDebounce.start();

@@ -418,6 +418,19 @@ int ShelfController::totalItemCount() const {
   return total;
 }
 
+void ShelfController::setTriggersPaused(bool paused) {
+  if (m_triggersPaused == paused) {
+    return;
+  }
+  m_triggersPaused = paused;
+  configureEdgeSurface();
+  Q_EMIT triggersPausedChanged();
+}
+
+void ShelfController::toggleTriggersPaused() {
+  setTriggersPaused(!m_triggersPaused);
+}
+
 QMargins ShelfController::currentMargins(int shelfId) const {
   if (const ShelfSlot *slot = findShelf(shelfId)) {
     return slot->currentMargins;
@@ -653,7 +666,7 @@ void ShelfController::configureEdgeSurface() {
     return;
   }
 
-  const bool enabled = m_settings->enableEdgeZone();
+  const bool enabled = m_settings->enableEdgeZone() && !m_triggersPaused;
   if (!enabled) {
     m_edgeWindow->hide();
     return;
@@ -806,6 +819,9 @@ void ShelfController::summonAt(int globalX, int globalY, bool activate) {
 }
 
 void ShelfController::summonAtEdge(int localX, int localY) {
+  if (m_triggersPaused) {
+    return;
+  }
   QScreen *screen = (m_edgeWindow && m_edgeWindow->screen())
                       ? m_edgeWindow->screen()
                       : QGuiApplication::primaryScreen();

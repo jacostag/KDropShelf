@@ -4,6 +4,7 @@
 
 class ActionEngine;
 class KStatusNotifierItem;
+class QAction;
 class ShelfController;
 class ShelfModel;
 
@@ -23,4 +24,5 @@ private:
   ShelfModel *m_model = nullptr;
   ActionEngine *m_actions = nullptr;
   KStatusNotifierItem *m_sni = nullptr;
+  QAction *m_toggleTriggersAct = nullptr;
 };

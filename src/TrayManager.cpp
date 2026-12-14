@@ -29,13 +29,31 @@ TrayManager::TrayManager(ShelfController *controller,
   m_sni->setTitle(QStringLiteral("KDropShelf"));
   m_sni->setStandardActionsEnabled(true);
 
+  // Left-click toggles triggers enabled/disabled
   connect(m_sni, &KStatusNotifierItem::activateRequested, this, [this](bool, const QPoint &) {
+    if (m_controller) {
+      m_controller->toggleTriggersPaused();
+    }
+  });
+
+  // Middle-click toggles the floating shelf window
+  connect(m_sni, &KStatusNotifierItem::secondaryActivateRequested, this, [this](const QPoint &) {
     if (m_controller) {
       m_controller->toggleShelf();
     }
   });
 
   auto *menu = new QMenu();
+  m_toggleTriggersAct = menu->addAction(QIcon::fromTheme(QStringLiteral("media-playback-pause")),
+                                        i18n("Disable Triggers Temporarily"));
+  connect(m_toggleTriggersAct, &QAction::triggered, this, [this]() {
+    if (m_controller) {
+      m_controller->toggleTriggersPaused();
+    }
+  });
+
+  menu->addSeparator();
+
   QAction *toggleAct = menu->addAction(QIcon::fromTheme(QStringLiteral("view-list-icons")),
                                        i18n("Toggle Shelf"));
   connect(toggleAct, &QAction::triggered, this, [this]() {
@@ -87,7 +105,7 @@ TrayManager::TrayManager(ShelfController *controller,
     connect(m_model, &ShelfModel::countChanged, this, &TrayManager::updateTrayAppearance);
   }
   if (m_controller) {
-    connect(m_controller, &ShelfController::shelfVisibleChanged, this, &TrayManager::updateTrayAppearance);
+    connect(m_controller, &ShelfController::triggersPausedChanged, this, &TrayManager::updateTrayAppearance);
     connect(m_controller, &ShelfController::shelfCountChanged, this, &TrayManager::updateTrayAppearance);
     connect(m_controller, &ShelfController::totalItemCountChanged, this, &TrayManager::updateTrayAppearance);
   }
@@ -100,12 +118,22 @@ TrayManager::TrayManager(ShelfController *controller,
 void TrayManager::updateTrayAppearance() {
   const int shelves = m_controller ? m_controller->shelfCount() : 1;
   const int totalCount = m_controller ? m_controller->totalItemCount() : (m_model ? m_model->count() : 0);
-  const bool shelfVisible = m_controller && m_controller->shelfVisible();
-  const bool isActive = (totalCount > 0) || shelfVisible;
+  const bool triggersPaused = m_controller && m_controller->triggersPaused();
 
-  const QString iconName = isActive
-                             ? QStringLiteral("kdropshelf-tray-active")
-                             : QStringLiteral("kdropshelf-tray-idle");
+  if (m_toggleTriggersAct) {
+    if (triggersPaused) {
+      m_toggleTriggersAct->setText(i18n("Enable Triggers"));
+      m_toggleTriggersAct->setIcon(QIcon::fromTheme(QStringLiteral("media-playback-start")));
+    } else {
+      m_toggleTriggersAct->setText(i18n("Disable Triggers Temporarily"));
+      m_toggleTriggersAct->setIcon(QIcon::fromTheme(QStringLiteral("media-playback-pause")));
+    }
+  }
+
+  // Tray icon reflects enabled vs temporarily disabled state regardless of shelf visibility.
+  const QString iconName = triggersPaused
+                             ? QStringLiteral("kdropshelf-tray-idle")
+                             : QStringLiteral("kdropshelf-tray-active");
 
   if (QIcon::hasThemeIcon(iconName)) {
     m_sni->setIconByName(iconName);
@@ -124,23 +152,34 @@ void TrayManager::updateTrayAppearance() {
     m_sni->setIconByPixmap(QIcon(qrcPath));
   }
 
-  if (totalCount == 0 && shelves <= 1) {
+  if (triggersPaused) {
+    const QString subtitle = (totalCount > 0)
+                               ? i18np("Triggers disabled (%1 item staged) — left-click to enable",
+                                       "Triggers disabled (%1 items staged) — left-click to enable",
+                                       totalCount)
+                               : i18n("Triggers temporarily disabled — left-click to enable");
+    m_sni->setToolTip(iconName, i18n("KDropShelf (Disabled)"), subtitle);
+  } else if (totalCount == 0 && shelves <= 1) {
     m_sni->setToolTip(
       iconName,
       QStringLiteral("KDropShelf"),
-      i18n("Shelf is empty — click to toggle")
+      i18n("Triggers enabled — left-click to disable • middle-click to toggle shelf")
     );
   } else if (shelves > 1) {
     m_sni->setToolTip(
       iconName,
       QStringLiteral("KDropShelf"),
-      i18np("%1 item staged across %2 shelves", "%1 items staged across %2 shelves", totalCount, shelves)
+      i18np("%1 item staged across %2 shelves — left-click to disable triggers",
+            "%1 items staged across %2 shelves — left-click to disable triggers",
+            totalCount, shelves)
     );
   } else {
     m_sni->setToolTip(
       iconName,
       QStringLiteral("KDropShelf"),
-      i18np("%1 item staged (%2)", "%1 items staged (%2)", totalCount, m_model->formattedTotalSize())
+      i18np("%1 item staged (%2) — left-click to disable triggers",
+            "%1 items staged (%2) — left-click to disable triggers",
+            totalCount, m_model->formattedTotalSize())
     );
   }
 }

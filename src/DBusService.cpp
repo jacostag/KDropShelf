@@ -30,7 +30,7 @@ bool DBusService::registerOnSessionBus() {
 }
 
 void DBusService::SummonAt(int x, int y) {
-  if (m_controller) {
+  if (m_controller && !m_controller->triggersPaused()) {
     m_controller->summonAt(x, y, false);
   }
 }

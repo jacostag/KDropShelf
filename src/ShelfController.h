@@ -24,6 +24,7 @@ class ShelfController : public QObject {
   Q_PROPERTY(bool shelfVisible READ shelfVisible NOTIFY shelfVisibleChanged)
   Q_PROPERTY(int shelfCount READ shelfCount NOTIFY shelfCountChanged)
   Q_PROPERTY(int totalItemCount READ totalItemCount NOTIFY totalItemCountChanged)
+  Q_PROPERTY(bool triggersPaused READ triggersPaused WRITE setTriggersPaused NOTIFY triggersPausedChanged)
 
 public:
   explicit ShelfController(AppSettings *settings, ShelfModel *model, QObject *parent = nullptr);
@@ -40,6 +41,9 @@ public:
   bool shelfVisible() const;
   int shelfCount() const;
   int totalItemCount() const;
+  bool triggersPaused() const { return m_triggersPaused; }
+  Q_INVOKABLE void setTriggersPaused(bool paused);
+  Q_INVOKABLE void toggleTriggersPaused();
   QMargins currentMargins(int shelfId = 0) const;
   bool hasCustomPosition(int shelfId = 0) const;
   QString shelfTitle(int shelfId = 0) const;
@@ -81,6 +85,7 @@ Q_SIGNALS:
   void shelfVisibleChanged();
   void shelfCountChanged();
   void totalItemCountChanged();
+  void triggersPausedChanged();
 
 private:
   struct ShelfSlot {
@@ -127,4 +132,5 @@ private:
   QString m_sessionStateDir;
   QTimer m_sessionSaveTimer;
   bool m_restoringSession = false;
+  bool m_triggersPaused = false;
 };
