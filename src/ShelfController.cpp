@@ -824,7 +824,7 @@ void ShelfController::summonAtEdge(int localX, int localY) {
   summonAt(targetPos.x(), targetPos.y(), false);
 }
 
-void ShelfController::showShelf() {
+void ShelfController::showShelf(bool activate) {
   ShelfSlot *primary = ensurePrimarySlot();
   if (!primary || !primary->window) {
     return;
@@ -834,12 +834,12 @@ void ShelfController::showShelf() {
   if (!primary->window->isVisible()) {
     if (m_settings && m_settings->spawnNearCursor()) {
       if (m_hasCursorPos) {
-        summonAt(m_lastCursorPos.x(), m_lastCursorPos.y(), true);
+        summonAt(m_lastCursorPos.x(), m_lastCursorPos.y(), activate);
         return;
       }
       if (!isWayland()) {
         const QPoint pos = QCursor::pos();
-        summonAt(pos.x(), pos.y(), true);
+        summonAt(pos.x(), pos.y(), activate);
         return;
       }
     }
@@ -859,15 +859,17 @@ void ShelfController::showShelf() {
         0,
         0
       );
-      showSlotAt(primary, clamped, screen, true);
+      showSlotAt(primary, clamped, screen, activate);
     } else {
       const QPoint defaultPos(avail.right() - size.width() / 2 - 24, avail.center().y());
-      summonAt(defaultPos.x(), defaultPos.y(), true);
+      summonAt(defaultPos.x(), defaultPos.y(), activate);
     }
   } else {
     primary->window->update();
     updateBlurMaskFor(primary);
-    primary->window->requestActivate();
+    if (activate) {
+      primary->window->requestActivate();
+    }
   }
 }
 

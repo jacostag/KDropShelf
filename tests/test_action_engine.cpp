@@ -2,12 +2,14 @@
 #include "AppSettings.h"
 #include "ShelfModel.h"
 
+#include <QBuffer>
 #include <QClipboard>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QImage>
+#include <QMimeData>
 #include <QSignalSpy>
 #include <QTcpSocket>
 #include <QTemporaryDir>
@@ -518,6 +520,103 @@ private Q_SLOTS:
     // Materialize effective paths returns only the 2 selected files
     const QStringList eff = model.materializeEffectiveToLocalPaths();
     QCOMPARE(eff, QStringList({f1, f3}));
+  }
+
+  void testClipboardWatchFirstCopyAndRecopyAfterClear() {
+    QTemporaryDir workDir;
+    QVERIFY(workDir.isValid());
+
+    AppSettings settings(workDir.filePath(QStringLiteral("testrc")), false);
+    ShelfModel model(workDir.filePath(QStringLiteral("staging")));
+    ActionEngine engine(&model, &settings);
+
+    QClipboard *cb = QGuiApplication::clipboard();
+    QVERIFY(cb != nullptr);
+
+    // Pre-existing clipboard at startup / toggle-on must not auto-stage
+    cb->setText(QStringLiteral("preexisting clipboard text"));
+    engine.syncObservedClipboardKey();
+    QCOMPARE(engine.stageClipboardFromWatch(), 0);
+    QCOMPARE(model.count(), 0);
+
+    // First new external copy stages immediately
+    cb->setText(QStringLiteral("first copy payload"));
+    QCOMPARE(engine.stageClipboardFromWatch(), 1);
+    QCOMPARE(model.count(), 1);
+    QCOMPARE(model.rawTextAt(0), QStringLiteral("first copy payload"));
+
+    // Duplicate watch trigger while item is already staged does not duplicate
+    QCOMPARE(engine.stageClipboardFromWatch(), 0);
+    QCOMPARE(model.count(), 1);
+
+    // Explicit paste (Meta+Shift+V) reports non-error "Already on shelf"
+    QSignalSpy toastSpy(&engine, &ActionEngine::toastMessage);
+    QCOMPARE(engine.pasteClipboard(false), 0);
+    QCOMPARE(toastSpy.count(), 1);
+    QCOMPARE(toastSpy.at(0).at(0).toString(), QStringLiteral("Already on shelf"));
+    QCOMPARE(toastSpy.at(0).at(1).toBool(), false);
+
+    // Clearing the shelf allows re-copying the exact same content to stage again
+    model.clear();
+    QCOMPARE(model.count(), 0);
+    cb->setText(QStringLiteral("first copy payload"));
+    QCOMPARE(engine.stageClipboardFromWatch(), 1);
+    QCOMPARE(model.count(), 1);
+  }
+
+  void testClipboardRawImageAndUriListMime() {
+    QTemporaryDir workDir;
+    QVERIFY(workDir.isValid());
+
+    const QString filePath = workDir.filePath(QStringLiteral("staged.txt"));
+    QFile f(filePath);
+    QVERIFY(f.open(QIODevice::WriteOnly));
+    f.write("uri list payload");
+    f.close();
+
+    AppSettings settings(workDir.filePath(QStringLiteral("testrc")), false);
+    ShelfModel model(workDir.filePath(QStringLiteral("staging")));
+    ActionEngine engine(&model, &settings);
+
+    QClipboard *cb = QGuiApplication::clipboard();
+    QVERIFY(cb != nullptr);
+
+    // Raw Wayland-style image/png offer (without QImage / application/x-qt-image)
+    QImage sampleImg(64, 48, QImage::Format_RGB32);
+    sampleImg.fill(Qt::darkMagenta);
+    QByteArray pngBytes;
+    QBuffer buf(&pngBytes);
+    QVERIFY(buf.open(QIODevice::WriteOnly));
+    QVERIFY(sampleImg.save(&buf, "PNG"));
+    buf.close();
+
+    auto *imgMime = new QMimeData();
+    imgMime->setData(QStringLiteral("image/png"), pngBytes);
+    cb->setMimeData(imgMime);
+
+    QCOMPARE(engine.stageClipboardFromWatch(), 1);
+    QCOMPARE(model.count(), 1);
+    QCOMPARE(model.items().at(0).kind, QStringLiteral("image"));
+
+    // Repeating paste for the identical image deduplicates by pixel content hash
+    QSignalSpy toastSpy(&engine, &ActionEngine::toastMessage);
+    QCOMPARE(engine.pasteClipboard(false), 0);
+    QCOMPARE(model.count(), 1);
+    QCOMPARE(toastSpy.count(), 1);
+    QCOMPARE(toastSpy.at(0).at(0).toString(), QStringLiteral("Already on shelf"));
+    QCOMPARE(toastSpy.at(0).at(1).toBool(), false);
+
+    // Raw text/uri-list offer stages as a local file item, not plain text
+    auto *uriMime = new QMimeData();
+    const QByteArray uriBytes = QUrl::fromLocalFile(filePath).toEncoded() + "\r\n";
+    uriMime->setData(QStringLiteral("text/uri-list"), uriBytes);
+    uriMime->setText(filePath);
+    cb->setMimeData(uriMime);
+
+    QCOMPARE(engine.stageClipboardFromWatch(), 1);
+    QCOMPARE(model.count(), 2);
+    QCOMPARE(model.items().at(1).kind, QStringLiteral("file"));
+    QCOMPARE(model.items().at(1).localPath, QFileInfo(filePath).canonicalFilePath());
   }
 };
 

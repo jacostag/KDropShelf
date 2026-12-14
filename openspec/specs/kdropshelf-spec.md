@@ -6,8 +6,8 @@ KDropShelf is a native KDE Plasma 6 Wayland floating drag-and-drop staging shelf
 ## 2. Functional Requirements
 
 ### 2.1 Summoning Triggers & Presence
-- **Global Shortcuts (`KGlobalAccel`)**: Default `Meta+Shift+D` (toggle shelf) and `Meta+Shift+V` (send clipboard to shelf), editable in Plasma System Settings (`kcmshell6 kcm_keys`), toggleable in KDropShelf settings.
-- **Opt-in Clipboard Watch**: Optional `autoSummonOnClipboard` setting (default `false`) observing `QClipboard` and Klipper D-Bus (`clipboardHistoryUpdated`) with a self-write loop guard to auto-stage and summon the shelf on copy.
+- **Global Shortcuts (`KGlobalAccel`)**: Default `Meta+Shift+D` (toggle shelf) and `Meta+Shift+V` (send latest clipboard item via `KSystemClipboard` to shelf on the first press, then show and focus the shelf, notifying `"Already on shelf"` if already staged), editable in Plasma System Settings (`kcmshell6 kcm_keys`), toggleable in KDropShelf settings.
+- **Opt-in Clipboard Watch**: Optional `autoSummonOnClipboard` setting (default `false`) observing `KSystemClipboard::changed(QClipboard::Clipboard)` (`KF6::GuiAddons` Wayland `data-control`, with `QClipboard` fallback) and a self-write loop guard to auto-stage all clipboard types (files, images, URLs, and text) on the first copy and reveal the shelf without stealing keyboard focus; removing/clearing an item allows re-copying it, while items already on the shelf are not duplicated.
 - **Plasma 6 Panel Widget (`org.kde.kdropshelf.applet`)**: Pure-QML Plasmoid providing a panel icon with click-to-toggle, direct drag-and-drop staging onto the panel icon, and a quick-actions popup.
 - **KWin 6 Cursor-Shake Script**: Native KWin 6 JavaScript script (`kdropshelf-shake`, `contents/code/main.js`) observing `workspace.cursorPosChanged`, requiring configurable horizontal or vertical direction reversals (`reversals`, default 3) within a sliding time window (`windowMs`, default 500ms) and minimum travel per leg (`minDistancePx`, default 40px), invoking Session D-Bus `SummonAt(x, y)` and throttled `UpdateCursorPos(x, y)`.
 - **LayerShellQt Screen-Edge Hot-Strip**: Thin transparent `LayerOverlay` strip anchored to `right`, `left`, or `top` (`edgeStripWidthPx`, default 10px, `exclusiveZone = -1`) with a QML `DropArea` and configurable hover dwell timer (`edgeHoverDwellMs`, default 260ms).
@@ -37,8 +37,8 @@ KDropShelf is a native KDE Plasma 6 Wayland floating drag-and-drop staging shelf
 
 ### 2.4 Quick Actions
 - **Quick Archive**: Asynchronous `tar --zstd -cf` or `zip -r -j` via argument-vector `QProcess` (no shell interpolation); pushes resulting archive onto the shelf and notifies via toast.
-- **Copy Paths**: Copies newline-separated, POSIX shell-quoted, or `file://` URI list to `QClipboard`.
-- **Paste Clipboard**: Ingests URLs, images, or text from `QClipboard` into the shelf.
+- **Copy Paths**: Copies newline-separated, POSIX shell-quoted, or `file://` URI list to `KSystemClipboard` (with `QClipboard` fallback) while guarding against self-re-staging.
+- **Paste Clipboard**: Ingests URLs/files (`text/uri-list`, `x-special/gnome-copied-files`), images (`image/*` / `QImage`), or text (`text/plain`) from `KSystemClipboard` (with `QClipboard` fallback) into the shelf without requiring prior window focus.
 - **KDE Connect Share**: Discovers paired reachable devices via `kdeconnect-cli -a --id-name-only` and shares staged/materialized files via `kdeconnect-cli -d <id> --share <path>` (either via device picker popover or auto-send to first device).
 - **Open / Copy Item**: Opens local file or URL in default desktop application; activating a plain-text item (via its per-row Copy button or double-click) copies its `rawText` directly to `QClipboard` and shows a toast notification.
 - **Edit & Save Text Snippets**: Text rows expose an inline multi-line editor inside the shelf window (`Save`, `Save .txt`, `Save .md`, `Cancel`); saving as `.txt` or `.md` writes a timestamped file into the configured output folder and stages it on the shelf alongside the original snippet.

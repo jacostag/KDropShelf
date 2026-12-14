@@ -45,7 +45,7 @@ jobs:
           pacman -Syu --noconfirm --needed \
             base-devel cmake ninja extra-cmake-modules \
             qt6-base qt6-declarative layer-shell-qt \
-            kglobalaccel ki18n kcoreaddons kconfig \
+            kglobalaccel ki18n kcoreaddons kguiaddons kconfig \
             kwindowsystem kstatusnotifieritem kirigami \
             qqc2-desktop-style tar zstd zip
 
@@ -165,7 +165,7 @@ jobs:
           provides=('kdropshelf')
           conflicts=('kdropshelf')
           options=('!debug')
-          depends=('qt6-base' 'qt6-declarative' 'layer-shell-qt' 'kglobalaccel' 'ki18n' 'kcoreaddons' 'kconfig' 'kwindowsystem' 'kstatusnotifieritem' 'kirigami')
+          depends=('qt6-base' 'qt6-declarative' 'layer-shell-qt' 'kglobalaccel' 'ki18n' 'kcoreaddons' 'kguiaddons' 'kconfig' 'kwindowsystem' 'kstatusnotifieritem' 'kirigami')
           optdepends=('kdeconnect: share staged shelf items to paired devices' 'tar: create .tar.zst archives' 'zstd: Zstandard compression' 'zip: create .zip archives')
           source=("kdropshelf-${VERSION}-linux-x86_64-bin.tar.gz")
           sha256sums=('SKIP')
@@ -198,7 +198,7 @@ jobs:
             gcc-c++ cmake ninja-build extra-cmake-modules rpm-build \
             qt6-qtbase-devel qt6-qtdeclarative-devel layer-shell-qt-devel \
             kf6-kglobalaccel-devel kf6-ki18n-devel kf6-kcoreaddons-devel \
-            kf6-kconfig-devel kf6-kwindowsystem-devel \
+            kf6-kguiaddons-devel kf6-kconfig-devel kf6-kwindowsystem-devel \
             kf6-kstatusnotifieritem-devel kf6-kirigami-devel \
             tar zstd zip
 
@@ -225,7 +225,7 @@ jobs:
           Summary:        Dropover-style floating drag-and-drop shelf for KDE Plasma 6 Wayland
           License:        GPL-3.0-or-later
           URL:            https://github.com/jacostag/KDropShelf
-          Requires:       qt6-qtbase qt6-qtdeclarative layer-shell-qt kf6-kglobalaccel kf6-ki18n kf6-kcoreaddons kf6-kconfig kf6-kwindowsystem kf6-kstatusnotifieritem kf6-kirigami
+          Requires:       qt6-qtbase qt6-qtdeclarative layer-shell-qt kf6-kglobalaccel kf6-ki18n kf6-kcoreaddons kf6-kguiaddons kf6-kconfig kf6-kwindowsystem kf6-kstatusnotifieritem kf6-kirigami
 
           %description
           Native Dropover-style floating drag-and-drop staging shelf for KDE Plasma 6 Wayland.
@@ -270,7 +270,7 @@ jobs:
             build-essential cmake ninja-build extra-cmake-modules \
             qt6-base-dev qt6-declarative-dev \
             liblayershellqtinterface-dev libkf6globalaccel-dev \
-            libkf6i18n-dev libkf6coreaddons-dev libkf6config-dev \
+            libkf6i18n-dev libkf6coreaddons-dev libkf6guiaddons-dev libkf6config-dev \
             libkf6windowsystem-dev libkf6statusnotifieritem-dev \
             libkirigami-dev dpkg-dev tar zstd zip
 
@@ -296,7 +296,7 @@ jobs:
           Priority: optional
           Architecture: amd64
           Maintainer: jacostag <5092159+jacostag@users.noreply.github.com>
-          Depends: libqt6core6t64 | libqt6core6, libqt6gui6, libqt6widgets6, libqt6qml6, libqt6quick6, libqt6dbus6, libqt6network6, liblayershellqtinterface6, libkf6globalaccel6, libkf6i18n6, libkf6coreaddons6, libkf6configcore6, libkf6windowsystem6, libkf6statusnotifieritem6, qml6-module-org-kde-kirigami
+          Depends: libqt6core6t64 | libqt6core6, libqt6gui6, libqt6widgets6, libqt6qml6, libqt6quick6, libqt6dbus6, libqt6network6, liblayershellqtinterface6, libkf6globalaccel6, libkf6i18n6, libkf6coreaddons6, libkf6guiaddons6, libkf6configcore6, libkf6windowsystem6, libkf6statusnotifieritem6, qml6-module-org-kde-kirigami
           Description: Dropover-style floating drag-and-drop shelf for KDE Plasma 6 Wayland
            Native KDE Plasma 6 Wayland floating staging shelf with KGlobalAccel,
            KWin 6 cursor shake, LayerShellQt screen-edge strip, and KDE Connect sharing.
@@ -325,7 +325,7 @@ jobs:
             build-essential cmake ninja-build extra-cmake-modules \
             qt6-base-dev qt6-declarative-dev \
             liblayershellqtinterface-dev libkf6globalaccel-dev \
-            libkf6i18n-dev libkf6coreaddons-dev libkf6config-dev \
+            libkf6i18n-dev libkf6coreaddons-dev libkf6guiaddons-dev libkf6config-dev \
             libkf6windowsystem-dev libkf6statusnotifieritem-dev \
             libkirigami-dev dpkg-dev tar zstd zip
 
@@ -351,7 +351,7 @@ jobs:
           Priority: optional
           Architecture: amd64
           Maintainer: jacostag <5092159+jacostag@users.noreply.github.com>
-          Depends: libqt6core6t64 | libqt6core6, libqt6gui6, libqt6widgets6, libqt6qml6, libqt6quick6, libqt6dbus6, libqt6network6, liblayershellqtinterface6, libkf6globalaccel6, libkf6i18n6, libkf6coreaddons6, libkf6configcore6, libkf6windowsystem6, libkf6statusnotifieritem6, qml6-module-org-kde-kirigami
+          Depends: libqt6core6t64 | libqt6core6, libqt6gui6, libqt6widgets6, libqt6qml6, libqt6quick6, libqt6dbus6, libqt6network6, liblayershellqtinterface6, libkf6globalaccel6, libkf6i18n6, libkf6coreaddons6, libkf6guiaddons6, libkf6configcore6, libkf6windowsystem6, libkf6statusnotifieritem6, qml6-module-org-kde-kirigami
           Description: Dropover-style floating drag-and-drop shelf for KDE Plasma 6 Wayland
            Native KDE Plasma 6 Wayland floating staging shelf with KGlobalAccel,
            KWin 6 cursor shake, LayerShellQt screen-edge strip, and KDE Connect sharing.

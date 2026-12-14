@@ -9,6 +9,7 @@
 #include <KAboutData>
 #include <KGlobalAccel>
 #include <KLocalizedString>
+#include <KSystemClipboard>
 
 #include <QAction>
 #include <QApplication>
@@ -173,44 +174,58 @@ int main(int argc, char *argv[]) {
   QObject::connect(pasteAction, &QAction::triggered, &controller, [&controller, &actions, &settings]() {
     if (settings.enableGlobalShortcut()) {
       actions.pasteClipboard(false);
-      controller.showShelf();
+      controller.showShelf(true);
     }
   });
 
   QTimer clipboardDebounce;
   clipboardDebounce.setSingleShot(true);
-  clipboardDebounce.setInterval(180);
+  clipboardDebounce.setInterval(80);
   QObject::connect(&clipboardDebounce, &QTimer::timeout, &controller, [&controller, &actions, &settings]() {
     if (!settings.autoSummonOnClipboard() || actions.isRecentInternalClipboardWrite()) {
       return;
     }
     if (actions.stageClipboardFromWatch() > 0) {
-      controller.showShelf();
+      controller.showShelf(false);
     }
   });
 
+  bool clipboardWatchReady = false;
   if (!parser.isSet(smokeExitOpt)) {
+    // Eagerly bind KSystemClipboard (Wayland data-control) at startup so background
+    // clipboard reads (Meta+Shift+V) and auto-show work immediately on the first copy.
+    KSystemClipboard *sysCb = KSystemClipboard::instance();
     actions.syncObservedClipboardKey();
+    QTimer::singleShot(350, &app, [&actions, &clipboardWatchReady]() {
+      actions.syncObservedClipboardKey();
+      clipboardWatchReady = true;
+    });
     QObject::connect(&settings, &AppSettings::autoSummonOnClipboardChanged, &actions, [&actions, &settings]() {
       if (settings.autoSummonOnClipboard()) {
         actions.syncObservedClipboardKey();
       }
     });
-    if (QClipboard *cb = QGuiApplication::clipboard()) {
-      QObject::connect(cb, &QClipboard::dataChanged, &clipboardDebounce, [&clipboardDebounce, &settings, &actions]() {
-        if (settings.autoSummonOnClipboard() && !actions.isRecentInternalClipboardWrite()) {
-          clipboardDebounce.start();
-        }
-      });
+    if (sysCb) {
+      QObject::connect(sysCb, &KSystemClipboard::changed, &clipboardDebounce,
+                       [&clipboardDebounce, &settings, &actions, &clipboardWatchReady](QClipboard::Mode mode) {
+                         if (clipboardWatchReady
+                             && mode == QClipboard::Clipboard
+                             && settings.autoSummonOnClipboard()
+                             && !actions.isRecentInternalClipboardWrite()) {
+                           clipboardDebounce.start();
+                         }
+                       });
     }
-    QDBusConnection::sessionBus().connect(
-      QStringLiteral("org.kde.klipper"),
-      QStringLiteral("/klipper"),
-      QStringLiteral("org.kde.klipper.klipper"),
-      QStringLiteral("clipboardHistoryUpdated"),
-      &clipboardDebounce,
-      SLOT(start())
-    );
+    if (QClipboard *cb = QGuiApplication::clipboard()) {
+      QObject::connect(cb, &QClipboard::dataChanged, &clipboardDebounce,
+                       [&clipboardDebounce, &settings, &actions, &clipboardWatchReady]() {
+                         if (clipboardWatchReady
+                             && settings.autoSummonOnClipboard()
+                             && !actions.isRecentInternalClipboardWrite()) {
+                           clipboardDebounce.start();
+                         }
+                       });
+    }
   }
 
   QQmlApplicationEngine engine;

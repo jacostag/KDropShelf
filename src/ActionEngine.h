@@ -83,7 +83,7 @@ Q_SIGNALS:
 
 private:
   void setBusy(bool value);
-  void markInternalClipboardWrite();
+  void writeClipboardText(const QString &text);
   QString resolveOutputDir() const;
   void executeCustomCommand(const QString &actionLabel, const QString &cmdTemplate);
 
@@ -91,7 +91,7 @@ private:
   AppSettings *m_settings = nullptr;
   LanShareServer *m_lanServer = nullptr;
   QString m_lanShareQrDataUrl;
-  QString m_lastObservedClipboardKey;
+  QString m_suppressedClipboardKey;
   qint64 m_lastInternalClipboardWriteMs = 0;
   bool m_busy = false;
   QVariantList m_kdeConnectDevices;

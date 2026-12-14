@@ -53,7 +53,7 @@ public:
   Q_INVOKABLE void summonAt(int globalX, int globalY, bool activate = false);
   Q_INVOKABLE void updateCursorPos(int globalX, int globalY);
   Q_INVOKABLE void summonAtEdge(int localX, int localY);
-  Q_INVOKABLE void showShelf();
+  Q_INVOKABLE void showShelf(bool activate = true);
   Q_INVOKABLE void hideShelf();
   Q_INVOKABLE void hideShelfFor(int shelfId);
   Q_INVOKABLE void toggleShelf();

@@ -27,7 +27,7 @@ jobs:
           pacman -Syu --noconfirm --needed \
             base-devel cmake ninja extra-cmake-modules \
             qt6-base qt6-declarative layer-shell-qt \
-            kglobalaccel ki18n kcoreaddons kconfig \
+            kglobalaccel ki18n kcoreaddons kguiaddons kconfig \
             kwindowsystem kstatusnotifieritem kirigami \
             qqc2-desktop-style tar zstd zip
 

@@ -13,6 +13,7 @@ depends=(
   'kglobalaccel'
   'ki18n'
   'kcoreaddons'
+  'kguiaddons'
   'kconfig'
   'kwindowsystem'
   'kstatusnotifieritem'

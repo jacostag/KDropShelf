@@ -378,6 +378,20 @@ bool ShelfModel::addImage(const QImage &image, const QString &suggestedName) {
     return false;
   }
 
+  const QImage rgba = image.convertToFormat(QImage::Format_RGBA8888);
+  const QByteArray pixels(reinterpret_cast<const char *>(rgba.constBits()),
+                          static_cast<qsizetype>(rgba.sizeInBytes()));
+  const QString imgHash = QString::fromLatin1(
+    QCryptographicHash::hash(pixels, QCryptographicHash::Sha256).toHex()
+  );
+  const QString dedupeKey = QStringLiteral("img:%1x%2:%3")
+                              .arg(image.width())
+                              .arg(image.height())
+                              .arg(imgHash);
+  if (containsKey(dedupeKey)) {
+    return false;
+  }
+
   const QString dir = ensureTempDir();
   const QString stamp = QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss-zzz"));
   const QString fileName = suggestedName.isEmpty()
@@ -400,7 +414,7 @@ bool ShelfModel::addImage(const QImage &image, const QString &suggestedName) {
   item.sizeBytes = info.size();
   item.hasThumbnail = true;
   item.isTempFile = true;
-  item.dedupeKey = QStringLiteral("file:%1").arg(filePath);
+  item.dedupeKey = dedupeKey;
 
   return appendItem(std::move(item));
 }

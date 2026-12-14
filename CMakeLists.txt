@@ -27,6 +27,7 @@ find_package(Qt6 6.7 REQUIRED COMPONENTS
 
 find_package(KF6 6.0 REQUIRED COMPONENTS
   CoreAddons
+  GuiAddons
   I18n
   GlobalAccel
   Config
@@ -73,6 +74,7 @@ target_link_libraries(kdropshelf_core PUBLIC
   Qt6::DBus
   Qt6::Network
   KF6::CoreAddons
+  KF6::GuiAddons
   KF6::I18n
   KF6::GlobalAccel
   KF6::ConfigCore
