@@ -2,6 +2,15 @@
 
 All notable changes to **KDropShelf** are documented in this file.
 
+## [v0.2.0] - 2026-12-27
+
+- **Real thumbnails in the stacked deck**: Staged items now show real image thumbnails and file icons right on the fanned cards, and a single-item shelf shows its name. Click anywhere on the deck to expand the list.
+- **Cleaner bottom action bar**: Secondary tools now live in a single `⋯` menu alongside a clear **Copy / Move** toggle pill, eliminating duplicate icons and crowding.
+- **Roomier list rows & right-click menu**: Inline row buttons appear on hover or selection so filenames stay readable. Right-click any item for Quick Look, Open/Copy, Show in Folder, Edit, Image Tools, or Remove.
+- **Add Files & New Note right from the shelf**: Start a note or pick files directly from the empty shelf, with clearer drop feedback when dragging onto a shelf that already has items.
+- **Upgraded Plasma panel widget & paused indicator**: The panel widget now uses the custom KDropShelf icon, shows staged item count and paused state, and handles dragged plain text properly. Opening a shelf while triggers are paused shows a subtle banner with one-click **Resume**.
+- **Smoother edge trigger & self-healing autostart**: Hovering the screen-edge hot-strip now animates a progress glow, and autostart automatically repairs stale binary paths when you upgrade or move the app.
+
 ## [v0.1.5] - 2026-12-14
 
 - **Much lower memory usage**: KDropShelf now uses roughly 70% less RAM during everyday desktop use.
