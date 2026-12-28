@@ -9,10 +9,13 @@
 
 #include <QClipboard>
 #include <QCryptographicHash>
+#include <QDBusConnection>
+#include <QDBusMessage>
 #include <QDateTime>
 #include <QDesktopServices>
 #include <QDir>
 #include <QFile>
+#include <QFileDialog>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QImage>
@@ -623,6 +626,70 @@ void ActionEngine::openItem(int index) {
     writeClipboardText(item.rawText);
     Q_EMIT toastMessage(QStringLiteral("Copied text to clipboard"), false);
   }
+}
+
+bool ActionEngine::canShowInFolder(int index) const {
+  if (!m_model || index < 0 || index >= m_model->count()) {
+    return false;
+  }
+  const QString &path = m_model->items().at(index).localPath;
+  return !path.isEmpty() && QFileInfo::exists(path);
+}
+
+void ActionEngine::showInFolder(int index) {
+  if (!m_model || index < 0 || index >= m_model->count()) {
+    return;
+  }
+  const ShelfItem &item = m_model->items().at(index);
+  if (item.localPath.isEmpty()) {
+    return;
+  }
+  const QFileInfo fi(item.localPath);
+  if (!fi.exists()) {
+    Q_EMIT toastMessage(QStringLiteral("File no longer exists on disk"), true);
+    return;
+  }
+
+  QDBusConnection bus = QDBusConnection::sessionBus();
+  if (bus.isConnected()) {
+    QDBusMessage msg = QDBusMessage::createMethodCall(
+      QStringLiteral("org.freedesktop.FileManager1"),
+      QStringLiteral("/org/freedesktop/FileManager1"),
+      QStringLiteral("org.freedesktop.FileManager1"),
+      QStringLiteral("ShowItems")
+    );
+    msg << QStringList{QUrl::fromLocalFile(fi.absoluteFilePath()).toString(QUrl::FullyEncoded)}
+        << QString();
+    const QDBusMessage reply = bus.call(msg, QDBus::NoBlock);
+    if (reply.type() != QDBusMessage::ErrorMessage) {
+      return;
+    }
+  }
+
+  const QString parentDir = fi.isDir() ? fi.absoluteFilePath() : fi.absolutePath();
+  QDesktopServices::openUrl(QUrl::fromLocalFile(parentDir));
+}
+
+void ActionEngine::pickAndAddFiles() {
+  if (!m_model) {
+    return;
+  }
+  auto *dialog = new QFileDialog();
+  dialog->setAttribute(Qt::WA_DeleteOnClose);
+  dialog->setFileMode(QFileDialog::ExistingFiles);
+  dialog->setWindowTitle(QStringLiteral("Add Files to KDropShelf"));
+  connect(dialog, &QFileDialog::urlsSelected, this, [this](const QList<QUrl> &urls) {
+    if (!m_model || urls.isEmpty()) {
+      return;
+    }
+    const int added = m_model->addUrls(urls);
+    if (added > 0) {
+      Q_EMIT toastMessage(QStringLiteral("Added %1 item(s)").arg(added), false);
+    } else {
+      Q_EMIT toastMessage(QStringLiteral("Already on shelf"), false);
+    }
+  });
+  dialog->open();
 }
 
 QString ActionEngine::saveTextItemAsFile(int index, const QString &extension, const QString &textOverride) {

@@ -38,6 +38,7 @@ bool forwardToRunningInstance(const QCommandLineParser &parser,
                               const QCommandLineOption &hideOpt,
                               const QCommandLineOption &summonOpt,
                               const QCommandLineOption &addOpt,
+                              const QCommandLineOption &addTextOpt,
                               const QCommandLineOption &pasteOpt,
                               const QCommandLineOption &clearOpt,
                               const QCommandLineOption &newShelfOpt,
@@ -62,6 +63,8 @@ bool forwardToRunningInstance(const QCommandLineParser &parser,
     QStringList uris = parser.values(addOpt);
     uris.append(parser.positionalArguments());
     iface.call(QStringLiteral("AddUris"), uris);
+  } else if (parser.isSet(addTextOpt)) {
+    iface.call(QStringLiteral("AddText"), parser.value(addTextOpt));
   } else if (parser.isSet(summonOpt)) {
     const QStringList parts = parser.value(summonOpt).split(QLatin1Char(','));
     if (parts.size() == 2) {
@@ -127,6 +130,7 @@ int main(int argc, char *argv[]) {
   const QCommandLineOption hideOpt(QStringLiteral("hide"), i18n("Hide the floating shelf"));
   const QCommandLineOption summonOpt(QStringLiteral("summon"), i18n("Summon shelf at X,Y coordinates"), QStringLiteral("x,y"));
   const QCommandLineOption addOpt(QStringLiteral("add"), i18n("Add file path or URI to the shelf"), QStringLiteral("uri"));
+  const QCommandLineOption addTextOpt(QStringLiteral("add-text"), i18n("Add plain text snippet to the shelf"), QStringLiteral("text"));
   const QCommandLineOption pasteOpt(QStringLiteral("paste"), i18n("Paste clipboard into the shelf and show it"));
   const QCommandLineOption clearOpt(QStringLiteral("clear"), i18n("Clear all staged items from the primary shelf"));
   const QCommandLineOption newShelfOpt(QStringLiteral("new-shelf"), i18n("Spawn an additional floating shelf with optional title"), QStringLiteral("title"));
@@ -137,6 +141,7 @@ int main(int argc, char *argv[]) {
   parser.addOption(hideOpt);
   parser.addOption(summonOpt);
   parser.addOption(addOpt);
+  parser.addOption(addTextOpt);
   parser.addOption(pasteOpt);
   parser.addOption(clearOpt);
   parser.addOption(newShelfOpt);
@@ -146,11 +151,12 @@ int main(int argc, char *argv[]) {
   parser.process(app);
   aboutData.processCommandLine(&parser);
 
-  if (forwardToRunningInstance(parser, toggleOpt, showOpt, hideOpt, summonOpt, addOpt, pasteOpt, clearOpt, newShelfOpt, settingsOpt)) {
+  if (forwardToRunningInstance(parser, toggleOpt, showOpt, hideOpt, summonOpt, addOpt, addTextOpt, pasteOpt, clearOpt, newShelfOpt, settingsOpt)) {
     return 0;
   }
 
   AppSettings settings;
+  settings.refreshAutostartState();
   ShelfModel model;
   ActionEngine actions(&model, &settings);
   UpdateChecker updateChecker;
@@ -266,6 +272,9 @@ int main(int argc, char *argv[]) {
     QStringList uris = parser.values(addOpt);
     uris.append(parser.positionalArguments());
     model.addUriStrings(uris);
+    controller.showShelf();
+  } else if (parser.isSet(addTextOpt)) {
+    model.addText(parser.value(addTextOpt));
     controller.showShelf();
   } else if (parser.isSet(showOpt) || parser.isSet(toggleOpt)) {
     controller.showShelf();

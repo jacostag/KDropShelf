@@ -70,6 +70,7 @@ public:
   Q_INVOKABLE bool addText(const QString &text);
   Q_INVOKABLE bool updateTextAt(int index, const QString &newText);
   Q_INVOKABLE QString rawTextAt(int index) const;
+  Q_INVOKABLE QVariantMap itemInfoAt(int index) const;
   Q_INVOKABLE bool addImage(const QImage &image, const QString &suggestedName = QString());
   bool replaceItemWithTempFile(int index, const QString &filePath);
   Q_INVOKABLE void removeAt(int index);

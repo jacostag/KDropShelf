@@ -660,6 +660,28 @@ void AppSettings::refreshAutostartState() {
   }
 
   bool enabled = isXdgAutostartEnabled();
+  if (enabled) {
+    // Self-heal stale Exec= paths (e.g. after switching from ~/.local/bin to /usr/bin)
+    const QString currentExec = QCoreApplication::applicationFilePath();
+    if (!currentExec.isEmpty() && QFileInfo::exists(currentExec)) {
+      QFile file(autostartDesktopPath());
+      if (file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        const QString content = QString::fromUtf8(file.readAll());
+        file.close();
+        for (const QString &rawLine : content.split(QLatin1Char('\n'))) {
+          const QString line = rawLine.trimmed();
+          if (line.startsWith(QStringLiteral("Exec="))) {
+            const QString recordedExec = line.mid(5).trimmed();
+            if (recordedExec != currentExec
+                && (!m_autostartDirOverride.isEmpty() || !QFileInfo::exists(recordedExec))) {
+              writeXdgAutostartFile();
+            }
+            break;
+          }
+        }
+      }
+    }
+  }
   if (!enabled && hasSystemdUserUnit()) {
     const QString systemctl = QStandardPaths::findExecutable(QStringLiteral("systemctl"));
     QProcess proc;

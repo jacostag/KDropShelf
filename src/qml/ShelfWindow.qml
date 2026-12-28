@@ -11,9 +11,10 @@ Window {
     ? 418
     : (shelfWindow.actions.lanShareActive
       ? 392
-      : ((editingSnippetIndex >= 0 || renamingActive)
+      : ((snippetEditorActive || renamingActive)
         ? 356
-        : (expandedList ? Math.min(460, Math.max(220, 118 + shelfWindow.model.count * 53)) : (showOnboarding ? 314 : 276)))))
+        : (expandedList ? Math.min(460, Math.max(220, 118 + shelfWindow.model.count * 53)) : (showOnboarding ? 314 : 284)))))
+    + (shelfController.triggersPaused ? 30 : 0)
     + (expandedList && shelfWindow.model.selectedCount > 0 && !overlayActive ? 30 : 0)
     + (toastText.length > 0 ? 34 : 0)
   visible: false
@@ -31,9 +32,11 @@ Window {
   readonly property bool moveMode: appSettings.defaultDragAction === "move"
   property bool editingTitle: false
   property int editingSnippetIndex: -1
+  property bool creatingNewSnippet: false
   property string editingSnippetText: ""
-  onEditingSnippetIndexChanged: {
-    if (editingSnippetIndex < 0) {
+  readonly property bool snippetEditorActive: editingSnippetIndex >= 0 || creatingNewSnippet
+  onSnippetEditorActiveChanged: {
+    if (!snippetEditorActive) {
       editingSnippetText = ""
       if (visible && !editingTitle && !renamingActive) {
         card.forceActiveFocus()
@@ -42,13 +45,13 @@ Window {
   }
   property bool renamingActive: false
   onRenamingActiveChanged: {
-    if (!renamingActive && visible && !editingTitle && editingSnippetIndex < 0) {
+    if (!renamingActive && visible && !editingTitle && !snippetEditorActive) {
       card.forceActiveFocus()
     }
   }
   property int previewIndex: -1
   property var previewData: ({})
-  readonly property bool overlayActive: editingSnippetIndex >= 0 || renamingActive || previewIndex >= 0 || shelfWindow.actions.lanShareActive
+  readonly property bool overlayActive: snippetEditorActive || renamingActive || previewIndex >= 0 || shelfWindow.actions.lanShareActive
   readonly property bool showOnboarding: !isSecondary && !appSettings.onboardingDismissed && shelfWindow.model.count === 0 && !overlayActive
   property bool expandedList: false
   onExpandedListChanged: {
@@ -89,13 +92,13 @@ Window {
   )
 
   onVisibleChanged: {
-    if (visible && !editingTitle && editingSnippetIndex < 0 && !renamingActive) {
+    if (visible && !editingTitle && !snippetEditorActive && !renamingActive) {
       card.forceActiveFocus()
     }
   }
 
   onActiveChanged: {
-    if (active && !editingTitle && editingSnippetIndex < 0 && !renamingActive) {
+    if (active && !editingTitle && !snippetEditorActive && !renamingActive) {
       card.forceActiveFocus()
     }
   }
@@ -103,7 +106,7 @@ Window {
   Shortcut {
     sequence: "Space"
     context: Qt.WindowShortcut
-    enabled: !shelfWindow.editingTitle && shelfWindow.editingSnippetIndex < 0 && !shelfWindow.renamingActive
+    enabled: !shelfWindow.editingTitle && !shelfWindow.snippetEditorActive && !shelfWindow.renamingActive
     onActivated: {
       if (shelfWindow.previewIndex >= 0) {
         shelfWindow.previewIndex = -1
@@ -120,7 +123,7 @@ Window {
   Shortcut {
     sequences: [StandardKey.Undo]
     context: Qt.WindowShortcut
-    enabled: !shelfWindow.editingTitle && shelfWindow.editingSnippetIndex < 0 && !shelfWindow.renamingActive && shelfWindow.model.canUndo
+    enabled: !shelfWindow.editingTitle && !shelfWindow.snippetEditorActive && !shelfWindow.renamingActive && shelfWindow.model.canUndo
     onActivated: {
       if (shelfWindow.model.undoLastRemoval()) {
         shelfWindow.toastCanUndo = false
@@ -247,6 +250,65 @@ Window {
       }
       onObjectAdded: function(index, object) { customActionsMenu.insertItem(index, object) }
       onObjectRemoved: function(index, object) { customActionsMenu.removeItem(object) }
+    }
+  }
+
+  QQC2.Menu {
+    id: moreToolsMenu
+    title: qsTr("Tools")
+
+    QQC2.MenuItem {
+      visible: shelfWindow.model.hasImages
+      height: visible ? implicitHeight : 0
+      text: qsTr("Image Tools…")
+      icon.name: "transform-scale"
+      onTriggered: {
+        imageToolsMenu.targetIndex = -1
+        imageToolsMenu.popup(moreToolsBtn, 0, -imageToolsMenu.implicitHeight)
+      }
+    }
+
+    QQC2.MenuItem {
+      enabled: shelfWindow.model.count > 0
+      text: qsTr("Batch Rename…")
+      icon.name: "edit-rename"
+      onTriggered: {
+        shelfWindow.editingSnippetIndex = -1
+        shelfWindow.creatingNewSnippet = false
+        shelfWindow.renamingActive = !shelfWindow.renamingActive
+      }
+    }
+
+    QQC2.MenuItem {
+      text: qsTr("New Note…")
+      icon.name: "document-new"
+      onTriggered: {
+        shelfWindow.renamingActive = false
+        shelfWindow.previewIndex = -1
+        shelfWindow.editingSnippetIndex = -1
+        shelfWindow.editingSnippetText = ""
+        shelfWindow.creatingNewSnippet = true
+      }
+    }
+
+    QQC2.MenuItem {
+      text: qsTr("Add Files…")
+      icon.name: "document-open"
+      onTriggered: shelfWindow.actions.pickAndAddFiles()
+    }
+
+    QQC2.MenuSeparator {
+      visible: appSettings.hasEnabledCustomActions
+      height: visible ? implicitHeight : 0
+    }
+
+    QQC2.MenuItem {
+      visible: appSettings.hasEnabledCustomActions
+      height: visible ? implicitHeight : 0
+      enabled: shelfWindow.model.count > 0 && !shelfWindow.actions.busy
+      text: qsTr("Custom Actions…")
+      icon.name: "code-context"
+      onTriggered: customActionsMenu.popup(moreToolsBtn, 0, -customActionsMenu.implicitHeight)
     }
   }
 
@@ -642,6 +704,46 @@ Window {
         }
       }
 
+      // Subtle Triggers Paused Banner (when opened manually while paused)
+      Rectangle {
+        Layout.fillWidth: true
+        Layout.preferredHeight: 24
+        visible: shelfController.triggersPaused
+        radius: 6
+        color: Qt.rgba(Kirigami.Theme.neutralTextColor.r, Kirigami.Theme.neutralTextColor.g, Kirigami.Theme.neutralTextColor.b, 0.16)
+        border.width: 1
+        border.color: Qt.rgba(Kirigami.Theme.neutralTextColor.r, Kirigami.Theme.neutralTextColor.g, Kirigami.Theme.neutralTextColor.b, 0.45)
+
+        RowLayout {
+          anchors.fill: parent
+          anchors.leftMargin: 8
+          anchors.rightMargin: 4
+          spacing: 6
+
+          Kirigami.Icon {
+            source: "media-playback-pause"
+            Layout.preferredWidth: 13
+            Layout.preferredHeight: 13
+            color: Kirigami.Theme.neutralTextColor
+          }
+
+          QQC2.Label {
+            Layout.fillWidth: true
+            text: qsTr("Triggers paused")
+            font.pixelSize: 10
+            font.weight: Font.Medium
+            color: Kirigami.Theme.textColor
+          }
+
+          QQC2.ToolButton {
+            text: qsTr("Resume")
+            font.pixelSize: 10
+            implicitHeight: 20
+            onClicked: shelfController.toggleTriggersPaused()
+          }
+        }
+      }
+
       // Main Content: Empty / Stacked Deck / Expanded List
       Item {
         Layout.fillWidth: true
@@ -708,6 +810,36 @@ Window {
               font.pixelSize: 10
               color: Kirigami.Theme.disabledTextColor
             }
+
+            RowLayout {
+              Layout.alignment: Qt.AlignHCenter
+              Layout.topMargin: 4
+              spacing: 6
+
+              QQC2.Button {
+                text: qsTr("Add Files…")
+                icon.name: "document-open"
+                font.pixelSize: 11
+                implicitHeight: 26
+                flat: true
+                onClicked: shelfWindow.actions.pickAndAddFiles()
+              }
+
+              QQC2.Button {
+                text: qsTr("New Note")
+                icon.name: "document-new"
+                font.pixelSize: 11
+                implicitHeight: 26
+                flat: true
+                onClicked: {
+                  shelfWindow.renamingActive = false
+                  shelfWindow.previewIndex = -1
+                  shelfWindow.editingSnippetIndex = -1
+                  shelfWindow.editingSnippetText = ""
+                  shelfWindow.creatingNewSnippet = true
+                }
+              }
+            }
           }
 
           // First-Run Onboarding Card (lazy-loaded only while shown)
@@ -758,8 +890,10 @@ Window {
               }
             }
 
-            onDoubleClicked: {
-              shelfWindow.expandedList = true
+            onReleased: {
+              if (!dragStarted) {
+                shelfWindow.expandedList = true
+              }
             }
           }
 
@@ -769,28 +903,48 @@ Window {
 
             Item {
               Layout.alignment: Qt.AlignHCenter
-              Layout.preferredWidth: 112
-              Layout.preferredHeight: 68
+              Layout.preferredWidth: 118
+              Layout.preferredHeight: 70
 
               Repeater {
                 model: Math.min(3, shelfWindow.model.count)
                 delegate: Rectangle {
                   required property int index
+                  readonly property int cardCount: Math.min(3, shelfWindow.model.count)
+                  readonly property int itemIdx: (cardCount - 1) - index
+                  readonly property var itemInfo: {
+                    const _rev = shelfWindow.model.count
+                    return shelfWindow.model.itemInfoAt(itemIdx)
+                  }
                   width: 58
                   height: 58
                   radius: 10
-                  x: 24 + (index - 1) * 14
-                  y: 6 + (index % 2) * 3
-                  rotation: (index - 1) * 7
+                  clip: true
+                  x: 28 + (index - (cardCount - 1) / 2.0) * 16
+                  y: 6 + (cardCount - 1 - index) * 2
+                  rotation: (index - (cardCount - 1) / 2.0) * 8
                   color: Kirigami.Theme.backgroundColor
                   border.width: 1
                   border.color: shelfWindow.borderColor
 
+                  Image {
+                    anchors.fill: parent
+                    anchors.margins: 2
+                    visible: Boolean(parent.itemInfo && parent.itemInfo.hasThumbnail)
+                    source: visible ? parent.itemInfo.thumbnailUrl : ""
+                    sourceSize.width: 64
+                    sourceSize.height: 64
+                    fillMode: Image.PreserveAspectCrop
+                    asynchronous: true
+                    cache: false
+                  }
+
                   Kirigami.Icon {
                     anchors.centerIn: parent
-                    width: 32
-                    height: 32
-                    source: "folder-drag-accept"
+                    width: 30
+                    height: 30
+                    visible: !(parent.itemInfo && parent.itemInfo.hasThumbnail)
+                    source: (parent.itemInfo && parent.itemInfo.iconName) ? parent.itemInfo.iconName : "folder-drag-accept"
                   }
                 }
               }
@@ -798,6 +952,7 @@ Window {
               Rectangle {
                 anchors.right: parent.right
                 anchors.top: parent.top
+                visible: shelfWindow.model.count > 1
                 width: 24
                 height: 24
                 radius: 12
@@ -815,8 +970,14 @@ Window {
 
             QQC2.Label {
               Layout.alignment: Qt.AlignHCenter
+              Layout.maximumWidth: deckCard.width - 28
+              elide: Text.ElideMiddle
+              readonly property var firstInfo: {
+                const _rev = shelfWindow.model.count
+                return shelfWindow.model.count === 1 ? shelfWindow.model.itemInfoAt(0) : null
+              }
               text: shelfWindow.model.count === 1
-                ? qsTr("Drag out 1 staged item")
+                ? ((firstInfo && firstInfo.name) ? firstInfo.name : qsTr("1 staged item"))
                 : qsTr("Drag out all %1 items").arg(shelfWindow.model.count)
               font.weight: Font.DemiBold
               font.pixelSize: 13
@@ -825,7 +986,7 @@ Window {
 
             QQC2.Label {
               Layout.alignment: Qt.AlignHCenter
-              text: qsTr("Drag anywhere to drop • Double-click to inspect")
+              text: qsTr("Drag to move out • Click to inspect")
               font.pixelSize: 10
               color: Kirigami.Theme.disabledTextColor
             }
@@ -898,6 +1059,7 @@ Window {
               delegate: ItemDelegate {
                 width: itemListView.width
                 selected: model.selected || (shelfWindow.model.selectedCount === 0 && index === shelfWindow.selectedIndex)
+                canShowInFolder: shelfWindow.actions.canShowInFolder(index)
                 onClicked: function(rowIndex, modifiers) {
                   const ctrl = (modifiers & Qt.ControlModifier) !== 0
                   const shift = (modifiers & Qt.ShiftModifier) !== 0
@@ -922,7 +1084,10 @@ Window {
                   }
                 }
                 onOpenRequested: function(rowIndex) { shelfWindow.actions.openItem(rowIndex) }
+                onShowInFolderRequested: function(rowIndex) { shelfWindow.actions.showInFolder(rowIndex) }
+                onCopyPathRequested: function(rowIndex) { shelfWindow.actions.copyItem(rowIndex) }
                 onEditRequested: function(rowIndex) {
+                  shelfWindow.creatingNewSnippet = false
                   shelfWindow.editingSnippetText = shelfWindow.model.rawTextAt(rowIndex)
                   shelfWindow.editingSnippetIndex = rowIndex
                 }
@@ -939,7 +1104,7 @@ Window {
         // Inline Text Snippet Editor (lazy-loaded)
         Loader {
           anchors.fill: parent
-          active: shelfWindow.editingSnippetIndex >= 0
+          active: shelfWindow.snippetEditorActive
           visible: active
           sourceComponent: snippetEditorComponent
         }
@@ -966,6 +1131,38 @@ Window {
           active: shelfWindow.previewIndex >= 0 && !shelfWindow.actions.lanShareActive
           visible: active
           sourceComponent: quickLookComponent
+        }
+
+        // Translucent "Drop to add" overlay on non-empty shelves
+        Rectangle {
+          anchors.fill: parent
+          visible: dropArea.containsDrag && shelfWindow.model.count > 0
+          radius: 10
+          z: 10
+          color: Qt.rgba(Kirigami.Theme.highlightColor.r, Kirigami.Theme.highlightColor.g, Kirigami.Theme.highlightColor.b, 0.22)
+          border.width: 2
+          border.color: Kirigami.Theme.highlightColor
+
+          ColumnLayout {
+            anchors.centerIn: parent
+            spacing: 4
+
+            Kirigami.Icon {
+              Layout.alignment: Qt.AlignHCenter
+              source: "list-add"
+              width: 28
+              height: 28
+              color: Kirigami.Theme.highlightColor
+            }
+
+            QQC2.Label {
+              Layout.alignment: Qt.AlignHCenter
+              text: qsTr("Drop to add to shelf")
+              font.weight: Font.DemiBold
+              font.pixelSize: 12
+              color: Kirigami.Theme.textColor
+            }
+          }
         }
       }
 
@@ -1063,31 +1260,6 @@ Window {
           }
 
           QQC2.ToolButton {
-            id: imageToolsBtn
-            visible: shelfWindow.model.hasImages
-            icon.name: "transform-scale"
-            display: QQC2.AbstractButton.IconOnly
-            QQC2.ToolTip.visible: hovered
-            QQC2.ToolTip.text: qsTr("Image tools for all staged images")
-            onClicked: {
-              imageToolsMenu.targetIndex = -1
-              imageToolsMenu.popup(imageToolsBtn, 0, -imageToolsMenu.implicitHeight)
-            }
-          }
-
-          QQC2.ToolButton {
-            icon.name: "edit-rename"
-            display: QQC2.AbstractButton.IconOnly
-            enabled: shelfWindow.model.count > 0
-            QQC2.ToolTip.visible: hovered
-            QQC2.ToolTip.text: qsTr("Batch rename staged files")
-            onClicked: {
-              shelfWindow.editingSnippetIndex = -1
-              shelfWindow.renamingActive = !shelfWindow.renamingActive
-            }
-          }
-
-          QQC2.ToolButton {
             id: kdeConnectBtn
             icon.name: "document-share"
             display: QQC2.AbstractButton.IconOnly
@@ -1116,28 +1288,46 @@ Window {
           }
 
           QQC2.ToolButton {
-            id: customActionsBtn
-            visible: appSettings.hasEnabledCustomActions
-            icon.name: "utilities-terminal"
+            id: moreToolsBtn
+            icon.name: "overflow-menu"
             display: QQC2.AbstractButton.IconOnly
-            enabled: shelfWindow.model.count > 0 && !shelfWindow.actions.busy
             QQC2.ToolTip.visible: hovered
-            QQC2.ToolTip.text: qsTr("Custom Actions")
-            onClicked: customActionsMenu.popup(customActionsBtn, 0, -customActionsMenu.implicitHeight)
+            QQC2.ToolTip.text: qsTr("More tools (Image Tools, Batch Rename, New Note, Custom Actions)")
+            onClicked: moreToolsMenu.popup(moreToolsBtn, 0, -moreToolsMenu.implicitHeight)
           }
 
           Item { Layout.fillWidth: true }
 
-          QQC2.ToolButton {
-            icon.name: shelfWindow.moveMode ? "edit-cut" : "edit-copy"
-            display: QQC2.AbstractButton.IconOnly
-            checkable: true
-            checked: shelfWindow.moveMode
-            QQC2.ToolTip.visible: hovered
-            QQC2.ToolTip.text: shelfWindow.moveMode
-              ? qsTr("Drag-out mode: Move (hold Shift to Copy)")
-              : qsTr("Drag-out mode: Copy (hold Shift to Move)")
-            onToggled: appSettings.defaultDragAction = checked ? "move" : "copy"
+          Rectangle {
+            radius: 6
+            implicitHeight: 24
+            implicitWidth: modePillLabel.implicitWidth + 16
+            color: shelfWindow.moveMode
+              ? Qt.rgba(Kirigami.Theme.highlightColor.r, Kirigami.Theme.highlightColor.g, Kirigami.Theme.highlightColor.b, 0.22)
+              : Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.08)
+            border.width: 1
+            border.color: shelfWindow.moveMode ? Kirigami.Theme.highlightColor : shelfWindow.borderColor
+
+            QQC2.Label {
+              id: modePillLabel
+              anchors.centerIn: parent
+              text: shelfWindow.moveMode ? qsTr("Move") : qsTr("Copy")
+              font.pixelSize: 10
+              font.weight: Font.DemiBold
+              color: shelfWindow.moveMode ? Kirigami.Theme.highlightColor : Kirigami.Theme.textColor
+            }
+
+            MouseArea {
+              id: modePillMouse
+              anchors.fill: parent
+              hoverEnabled: true
+              cursorShape: Qt.PointingHandCursor
+              onClicked: appSettings.defaultDragAction = shelfWindow.moveMode ? "copy" : "move"
+              QQC2.ToolTip.visible: containsMouse
+              QQC2.ToolTip.text: shelfWindow.moveMode
+                ? qsTr("Drag-out mode: Move (hold Shift to Copy)")
+                : qsTr("Drag-out mode: Copy (hold Shift to Move)")
+            }
           }
 
           QQC2.ToolButton {
@@ -1264,14 +1454,22 @@ Window {
           QQC2.TextArea {
             id: snippetEditorArea
             text: shelfWindow.editingSnippetText
+            placeholderText: shelfWindow.creatingNewSnippet ? qsTr("Write a note or snippet…") : ""
             wrapMode: TextEdit.Wrap
             font.pixelSize: 12
             selectByMouse: true
             Component.onCompleted: forceActiveFocus()
-            Keys.onEscapePressed: shelfWindow.editingSnippetIndex = -1
+            Keys.onEscapePressed: {
+              shelfWindow.editingSnippetIndex = -1
+              shelfWindow.creatingNewSnippet = false
+            }
             Keys.onReturnPressed: function(event) {
               if (event.modifiers & Qt.ControlModifier) {
-                if (shelfWindow.model.updateTextAt(shelfWindow.editingSnippetIndex, snippetEditorArea.text)) {
+                if (shelfWindow.creatingNewSnippet) {
+                  if (shelfWindow.model.addText(snippetEditorArea.text)) {
+                    shelfWindow.creatingNewSnippet = false
+                  }
+                } else if (shelfWindow.model.updateTextAt(shelfWindow.editingSnippetIndex, snippetEditorArea.text)) {
                   shelfWindow.editingSnippetIndex = -1
                 }
                 event.accepted = true
@@ -1290,7 +1488,11 @@ Window {
             text: qsTr("Save")
             icon.name: "dialog-ok-apply"
             onClicked: {
-              if (shelfWindow.model.updateTextAt(shelfWindow.editingSnippetIndex, snippetEditorArea.text)) {
+              if (shelfWindow.creatingNewSnippet) {
+                if (shelfWindow.model.addText(snippetEditorArea.text)) {
+                  shelfWindow.creatingNewSnippet = false
+                }
+              } else if (shelfWindow.model.updateTextAt(shelfWindow.editingSnippetIndex, snippetEditorArea.text)) {
                 shelfWindow.editingSnippetIndex = -1
               }
             }
@@ -1302,8 +1504,15 @@ Window {
             QQC2.ToolTip.visible: hovered
             QQC2.ToolTip.text: qsTr("Save snippet as .txt file")
             onClicked: {
-              shelfWindow.actions.saveTextItemAsFile(shelfWindow.editingSnippetIndex, "txt", snippetEditorArea.text)
-              shelfWindow.editingSnippetIndex = -1
+              if (shelfWindow.creatingNewSnippet) {
+                if (shelfWindow.model.addText(snippetEditorArea.text)) {
+                  shelfWindow.actions.saveTextItemAsFile(shelfWindow.model.count - 1, "txt", snippetEditorArea.text)
+                  shelfWindow.creatingNewSnippet = false
+                }
+              } else {
+                shelfWindow.actions.saveTextItemAsFile(shelfWindow.editingSnippetIndex, "txt", snippetEditorArea.text)
+                shelfWindow.editingSnippetIndex = -1
+              }
             }
           }
 
@@ -1313,8 +1522,15 @@ Window {
             QQC2.ToolTip.visible: hovered
             QQC2.ToolTip.text: qsTr("Save snippet as .md file")
             onClicked: {
-              shelfWindow.actions.saveTextItemAsFile(shelfWindow.editingSnippetIndex, "md", snippetEditorArea.text)
-              shelfWindow.editingSnippetIndex = -1
+              if (shelfWindow.creatingNewSnippet) {
+                if (shelfWindow.model.addText(snippetEditorArea.text)) {
+                  shelfWindow.actions.saveTextItemAsFile(shelfWindow.model.count - 1, "md", snippetEditorArea.text)
+                  shelfWindow.creatingNewSnippet = false
+                }
+              } else {
+                shelfWindow.actions.saveTextItemAsFile(shelfWindow.editingSnippetIndex, "md", snippetEditorArea.text)
+                shelfWindow.editingSnippetIndex = -1
+              }
             }
           }
 
@@ -1325,7 +1541,10 @@ Window {
             display: QQC2.AbstractButton.IconOnly
             QQC2.ToolTip.visible: hovered
             QQC2.ToolTip.text: qsTr("Cancel")
-            onClicked: shelfWindow.editingSnippetIndex = -1
+            onClicked: {
+              shelfWindow.editingSnippetIndex = -1
+              shelfWindow.creatingNewSnippet = false
+            }
           }
         }
       }

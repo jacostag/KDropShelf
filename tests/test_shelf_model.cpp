@@ -258,6 +258,13 @@ private Q_SLOTS:
     QVERIFY(model.undoLastRemoval());
     QCOMPARE(model.count(), 3);
     QVERIFY(!model.canUndo());
+
+    // itemInfoAt exposes deck card metadata cleanly
+    const QVariantMap imgInfo = model.itemInfoAt(2);
+    QCOMPARE(imgInfo.value(QStringLiteral("kind")).toString(), QStringLiteral("image"));
+    QVERIFY(imgInfo.value(QStringLiteral("hasThumbnail")).toBool());
+    QVERIFY(imgInfo.value(QStringLiteral("thumbnailUrl")).toString().startsWith(QStringLiteral("image://shelfthumb/")));
+    QVERIFY(model.itemInfoAt(99).isEmpty());
     QCOMPARE(model.items().at(0).localPath, realFile);
     QCOMPARE(model.rawTextAt(1), QStringLiteral("Keep snippet"));
     QCOMPARE(model.items().at(2).localPath, tempImgPath);

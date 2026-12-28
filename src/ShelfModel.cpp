@@ -356,6 +356,23 @@ QString ShelfModel::rawTextAt(int index) const {
   return m_items.at(index).rawText;
 }
 
+QVariantMap ShelfModel::itemInfoAt(int index) const {
+  if (index < 0 || index >= m_items.size()) {
+    return {};
+  }
+  const ShelfItem &item = m_items.at(index);
+  QVariantMap info;
+  info.insert(QStringLiteral("name"), item.name);
+  info.insert(QStringLiteral("kind"), item.kind);
+  info.insert(QStringLiteral("iconName"), item.iconName);
+  info.insert(QStringLiteral("hasThumbnail"), item.hasThumbnail);
+  info.insert(QStringLiteral("thumbnailUrl"),
+              item.hasThumbnail ? QStringLiteral("image://shelfthumb/%1").arg(item.id) : QString());
+  info.insert(QStringLiteral("localPath"), item.localPath);
+  info.insert(QStringLiteral("formattedSize"), formatByteSize(item.sizeBytes));
+  return info;
+}
+
 bool ShelfModel::addImage(const QImage &image, const QString &suggestedName) {
   if (image.isNull()) {
     return false;

@@ -14,14 +14,72 @@ Rectangle {
   required property bool hasThumbnail
   required property string thumbnailUrl
   property bool selected: false
+  property bool canShowInFolder: false
+  readonly property bool actionsVisible: rowMouse.containsMouse || delegateRoot.selected || rowContextMenu.visible
 
   signal clicked(int rowIndex, int modifiers)
   signal previewRequested(int rowIndex)
   signal dragRequested(int rowIndex)
   signal openRequested(int rowIndex)
+  signal showInFolderRequested(int rowIndex)
+  signal copyPathRequested(int rowIndex)
   signal editRequested(int rowIndex)
   signal imageActionRequested(int rowIndex)
   signal removeRequested(int rowIndex)
+
+  QQC2.Menu {
+    id: rowContextMenu
+
+    QQC2.MenuItem {
+      text: qsTr("Quick Look")
+      icon.name: "quickview"
+      onTriggered: delegateRoot.previewRequested(delegateRoot.index)
+    }
+
+    QQC2.MenuItem {
+      text: delegateRoot.kind === "text" ? qsTr("Copy Text") : qsTr("Open")
+      icon.name: delegateRoot.kind === "text" ? "edit-copy" : "document-open"
+      onTriggered: delegateRoot.openRequested(delegateRoot.index)
+    }
+
+    QQC2.MenuItem {
+      visible: delegateRoot.canShowInFolder
+      height: visible ? implicitHeight : 0
+      text: qsTr("Show in Folder")
+      icon.name: "document-open-folder"
+      onTriggered: delegateRoot.showInFolderRequested(delegateRoot.index)
+    }
+
+    QQC2.MenuItem {
+      text: delegateRoot.kind === "text" ? qsTr("Copy Snippet") : qsTr("Copy Path")
+      icon.name: "edit-copy"
+      onTriggered: delegateRoot.copyPathRequested(delegateRoot.index)
+    }
+
+    QQC2.MenuItem {
+      visible: delegateRoot.kind === "text"
+      height: visible ? implicitHeight : 0
+      text: qsTr("Edit or Save as File…")
+      icon.name: "document-edit"
+      onTriggered: delegateRoot.editRequested(delegateRoot.index)
+    }
+
+    QQC2.MenuItem {
+      visible: delegateRoot.kind === "image"
+      height: visible ? implicitHeight : 0
+      text: qsTr("Image Tools…")
+      icon.name: "transform-scale"
+      onTriggered: delegateRoot.imageActionRequested(delegateRoot.index)
+    }
+
+    QQC2.MenuSeparator {}
+
+    QQC2.MenuItem {
+      text: qsTr("Remove")
+      icon.name: "window-close"
+      onTriggered: delegateRoot.removeRequested(delegateRoot.index)
+    }
+  }
 
   implicitHeight: 48
   radius: 8
@@ -37,6 +95,7 @@ Rectangle {
     id: rowMouse
     anchors.fill: parent
     hoverEnabled: true
+    acceptedButtons: Qt.LeftButton | Qt.RightButton
     cursorShape: Qt.OpenHandCursor
 
     property real pressX: 0
@@ -44,13 +103,16 @@ Rectangle {
     property bool dragTriggered: false
 
     onPressed: function(mouse) {
+      if (mouse.button === Qt.RightButton) {
+        return
+      }
       pressX = mouse.x
       pressY = mouse.y
       dragTriggered = false
     }
 
     onPositionChanged: function(mouse) {
-      if (pressed && !dragTriggered) {
+      if (pressed && (mouse.buttons & Qt.LeftButton) && !dragTriggered) {
         const dx = mouse.x - pressX
         const dy = mouse.y - pressY
         if ((dx * dx + dy * dy) > 64) {
@@ -61,11 +123,17 @@ Rectangle {
     }
 
     onClicked: function(mouse) {
+      if (mouse.button === Qt.RightButton) {
+        rowContextMenu.popup()
+        return
+      }
       delegateRoot.clicked(delegateRoot.index, mouse.modifiers)
     }
 
-    onDoubleClicked: {
-      delegateRoot.openRequested(delegateRoot.index)
+    onDoubleClicked: function(mouse) {
+      if (mouse.button === Qt.LeftButton) {
+        delegateRoot.openRequested(delegateRoot.index)
+      }
     }
   }
 
@@ -124,61 +192,42 @@ Rectangle {
       }
     }
 
-    QQC2.ToolButton {
-      icon.name: "quickview"
-      display: QQC2.AbstractButton.IconOnly
-      flat: true
-      implicitWidth: 26
-      implicitHeight: 26
-      QQC2.ToolTip.visible: hovered
-      QQC2.ToolTip.text: qsTr("Quick preview (Space)")
-      onClicked: delegateRoot.previewRequested(delegateRoot.index)
-    }
+    RowLayout {
+      visible: delegateRoot.actionsVisible
+      spacing: 2
 
-    QQC2.ToolButton {
-      visible: delegateRoot.kind === "text"
-      icon.name: "document-edit"
-      display: QQC2.AbstractButton.IconOnly
-      flat: true
-      implicitWidth: 26
-      implicitHeight: 26
-      QQC2.ToolTip.visible: hovered
-      QQC2.ToolTip.text: qsTr("Edit or save as file")
-      onClicked: delegateRoot.editRequested(delegateRoot.index)
-    }
+      QQC2.ToolButton {
+        icon.name: "quickview"
+        display: QQC2.AbstractButton.IconOnly
+        flat: true
+        implicitWidth: 26
+        implicitHeight: 26
+        QQC2.ToolTip.visible: hovered
+        QQC2.ToolTip.text: qsTr("Quick preview (Space)")
+        onClicked: delegateRoot.previewRequested(delegateRoot.index)
+      }
 
-    QQC2.ToolButton {
-      visible: delegateRoot.kind === "image"
-      icon.name: "transform-scale"
-      display: QQC2.AbstractButton.IconOnly
-      flat: true
-      implicitWidth: 26
-      implicitHeight: 26
-      QQC2.ToolTip.visible: hovered
-      QQC2.ToolTip.text: qsTr("Image tools (convert, shrink, strip EXIF)")
-      onClicked: delegateRoot.imageActionRequested(delegateRoot.index)
-    }
+      QQC2.ToolButton {
+        icon.name: delegateRoot.kind === "text" ? "edit-copy" : "document-open"
+        display: QQC2.AbstractButton.IconOnly
+        flat: true
+        implicitWidth: 26
+        implicitHeight: 26
+        QQC2.ToolTip.visible: hovered
+        QQC2.ToolTip.text: delegateRoot.kind === "text" ? qsTr("Copy text") : qsTr("Open")
+        onClicked: delegateRoot.openRequested(delegateRoot.index)
+      }
 
-    QQC2.ToolButton {
-      icon.name: delegateRoot.kind === "text" ? "edit-copy" : "document-open"
-      display: QQC2.AbstractButton.IconOnly
-      flat: true
-      implicitWidth: 26
-      implicitHeight: 26
-      QQC2.ToolTip.visible: hovered
-      QQC2.ToolTip.text: delegateRoot.kind === "text" ? qsTr("Copy text") : qsTr("Open")
-      onClicked: delegateRoot.openRequested(delegateRoot.index)
-    }
-
-    QQC2.ToolButton {
-      icon.name: "window-close"
-      display: QQC2.AbstractButton.IconOnly
-      flat: true
-      implicitWidth: 26
-      implicitHeight: 26
-      QQC2.ToolTip.visible: hovered
-      QQC2.ToolTip.text: qsTr("Remove")
-      onClicked: delegateRoot.removeRequested(delegateRoot.index)
+      QQC2.ToolButton {
+        icon.name: "window-close"
+        display: QQC2.AbstractButton.IconOnly
+        flat: true
+        implicitWidth: 26
+        implicitHeight: 26
+        QQC2.ToolTip.visible: hovered
+        QQC2.ToolTip.text: qsTr("Remove")
+        onClicked: delegateRoot.removeRequested(delegateRoot.index)
+      }
     }
   }
 }

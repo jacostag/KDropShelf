@@ -30,6 +30,8 @@ public Q_SLOTS:
   void Show();
   void Hide();
   void AddUris(const QStringList &uris);
+  void AddText(const QString &text);
+  QString StatusJson() const;
   void Clear();
   void PasteClipboard();
   void NewShelf(const QString &title);

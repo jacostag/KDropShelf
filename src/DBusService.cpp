@@ -5,6 +5,8 @@
 #include "ShelfModel.h"
 
 #include <QDBusConnection>
+#include <QJsonDocument>
+#include <QJsonObject>
 
 DBusService::DBusService(ShelfController *controller,
                          ShelfModel *model,
@@ -65,6 +67,23 @@ void DBusService::AddUris(const QStringList &uris) {
   if (m_controller) {
     m_controller->showShelf();
   }
+}
+
+void DBusService::AddText(const QString &text) {
+  if (m_model && !text.isEmpty()) {
+    m_model->addText(text);
+  }
+  if (m_controller) {
+    m_controller->showShelf();
+  }
+}
+
+QString DBusService::StatusJson() const {
+  QJsonObject obj;
+  obj.insert(QStringLiteral("itemCount"), m_controller ? m_controller->totalItemCount() : (m_model ? m_model->count() : 0));
+  obj.insert(QStringLiteral("shelfCount"), m_controller ? m_controller->shelfCount() : 1);
+  obj.insert(QStringLiteral("triggersPaused"), m_controller ? m_controller->triggersPaused() : false);
+  return QString::fromUtf8(QJsonDocument(obj).toJson(QJsonDocument::Compact));
 }
 
 void DBusService::Clear() {

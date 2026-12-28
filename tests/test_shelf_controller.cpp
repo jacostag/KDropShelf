@@ -248,6 +248,21 @@ private Q_SLOTS:
     QVERIFY(settings.autostart());
     QVERIFY(QFile::exists(desktopPath));
 
+    // Self-heal stale Exec= path back to running executable
+    {
+      QFile f(desktopPath);
+      QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text));
+      f.write("[Desktop Entry]\nType=Application\nName=KDropShelf\nExec=/nonexistent/old/kdropshelf\nIcon=kdropshelf\n");
+    }
+    settings.refreshAutostartState();
+    {
+      QFile f(desktopPath);
+      QVERIFY(f.open(QIODevice::ReadOnly | QIODevice::Text));
+      const QString healed = QString::fromUtf8(f.readAll());
+      QVERIFY(!healed.contains(QStringLiteral("/nonexistent/old/kdropshelf")));
+      QVERIFY(healed.contains(QStringLiteral("Exec=")));
+    }
+
     settings.setAutostart(false);
     QVERIFY(!settings.autostart());
     QVERIFY(!QFile::exists(desktopPath));

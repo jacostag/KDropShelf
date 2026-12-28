@@ -43,6 +43,9 @@ public:
   Q_INVOKABLE void refreshKdeConnectDevices();
   Q_INVOKABLE void shareViaKdeConnect(const QString &deviceId = QString());
   Q_INVOKABLE void openItem(int index);
+  Q_INVOKABLE bool canShowInFolder(int index) const;
+  Q_INVOKABLE void showInFolder(int index);
+  Q_INVOKABLE void pickAndAddFiles();
   Q_INVOKABLE QString saveTextItemAsFile(int index,
                                          const QString &extension = QStringLiteral("txt"),
                                          const QString &textOverride = QString());
