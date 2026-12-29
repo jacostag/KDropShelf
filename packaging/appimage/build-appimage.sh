@@ -34,6 +34,7 @@ if [ ! -x "${TOOLS_DIR}/linuxdeploy-plugin-qt-x86_64.AppImage" ]; then
 fi
 
 export APPIMAGE_EXTRACT_AND_RUN=1
+export NO_STRIP=1
 export QMAKE="${QMAKE:-$(command -v qmake6 || command -v qmake || true)}"
 export QML_SOURCES_PATHS="${REPO_ROOT}/src/qml"
 export VERSION="${VERSION}"

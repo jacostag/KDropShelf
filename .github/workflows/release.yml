@@ -151,7 +151,7 @@ jobs:
             packaging/aur/PKGBUILD.bin.in > /home/builder/pkgbin/PKGBUILD
 
           chown -R builder:builder /home/builder/pkgbin
-          su - builder -c "cd /home/builder/pkgbin && makepkg -f --noconfirm"
+          su - builder -c "cd /home/builder/pkgbin && makepkg -fd --noconfirm"
           su - builder -c "cd /home/builder/pkgbin && makepkg --printsrcinfo > .SRCINFO"
           cp /home/builder/pkgbin/kdropshelf-bin-*.pkg.tar.zst out/
           cp /home/builder/pkgbin/PKGBUILD /home/builder/pkgbin/.SRCINFO out/aur-kdropshelf-bin/
