@@ -2,7 +2,7 @@
 
 All notable changes to **KDropShelf** are documented in this file.
 
-## [Unreleased]
+## [v0.4.0] - 2026-12-29
 
 - **Expanded IPC & CLI controls**: Added a new Session D-Bus `/Control` (`org.kde.kdropshelf.Control`) interface with multi-shelf targeting, item listing/removal/undo, pinning, trigger pause, and `ReloadConfig()`, while keeping `/Shelf` unchanged for backwards compatibility.
 - **CLI subcommands**: Added `toggle`, `show`, `hide`, `add`, `add-text`, `list`, `remove`, `clear`, `undo`, `pin`, `pause`, `shelves`, `status`, `new-shelf`, and `reload-config` with `--shelf <id>` and `--json` support. Existing `--flags` continue to work, and subcommands fail fast if KDropShelf is not running or IPC is disabled.

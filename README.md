@@ -111,7 +111,7 @@ nix run github:jacostag/KDropShelf
 nix develop github:jacostag/KDropShelf
 ```
 
-Pin a specific release tag with `github:jacostag/KDropShelf/v0.3.0`.
+Pin a specific release tag with `github:jacostag/KDropShelf/v0.4.0`.
 
 <details>
 <summary><strong>NixOS declarative flake configuration</strong></summary>
