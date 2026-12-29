@@ -152,13 +152,23 @@ ctest --test-dir build --output-on-failure
 
 ## Quick Start
 
-Enable autostart in **KDropShelf Settings → General → Autostart** (or via terminal):
+Launch **KDropShelf** from your application menu (or run `kdropshelf`), then enable login autostart in **Settings → General → Autostart** — this uses standard XDG Autostart (`~/.config/autostart/org.kde.kdropshelf.desktop`) and needs no systemd setup.
+
+To reload the KWin 6 cursor-shake script manually (if needed):
+
+```bash
+qdbus6 org.kde.KWin /KWin reconfigure
+```
+
+<details>
+<summary>Optional: run via systemd user unit instead</summary>
 
 ```bash
 systemctl --user daemon-reload
 systemctl --user enable --now kdropshelf
-qdbus6 org.kde.KWin /KWin reconfigure
 ```
+
+</details>
 
 Press **`Meta+Shift+D`**, press **`Meta+Shift+V`** to stage clipboard contents, shake your cursor rapidly, drag files to a screen edge, or click the **KDropShelf** panel widget / tray icon.
 
