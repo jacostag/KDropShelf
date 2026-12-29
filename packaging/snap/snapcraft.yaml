@@ -1,0 +1,53 @@
+# DRAFT / EXPERIMENTAL Snapcraft recipe for KDropShelf.
+# Note: Strict Snap confinement blocks LayerShellQt, KGlobalAccel global hotkeys,
+# KWin 6 cursor-shake scripts, Dolphin service menus, and Plasma 6 Plasmoids.
+# Classic confinement requires manual Snap Store review. Not published to Snapcraft.
+name: kdropshelf
+base: core24
+adopt-info: kdropshelf
+summary: Dropover-style floating drag-and-drop shelf for KDE Plasma 6 Wayland
+description: |
+  Native Dropover-style floating drag-and-drop staging shelf for KDE Plasma 6
+  Wayland with global hotkeys, KWin 6 cursor shake, screen-edge hot-strip,
+  Quick Look preview, LAN QR share, and quick image/archive tools.
+grade: devel
+confinement: classic
+license: GPL-3.0-or-later
+
+apps:
+  kdropshelf:
+    command: usr/bin/kdropshelf
+    desktop: usr/share/applications/org.kde.kdropshelf.desktop
+
+parts:
+  kdropshelf:
+    plugin: cmake
+    source: .
+    cmake-generator: Ninja
+    cmake-parameters:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DCMAKE_INSTALL_PREFIX=/usr
+      - -DBUILD_TESTING=OFF
+    build-packages:
+      - cmake
+      - ninja-build
+      - extra-cmake-modules
+      - g++
+      - qt6-base-dev
+      - qt6-declarative-dev
+      - liblayershellqtinterface-dev
+      - libkf6globalaccel-dev
+      - libkf6i18n-dev
+      - libkf6coreaddons-dev
+      - libkf6guiaddons-dev
+      - libkf6config-dev
+      - libkf6windowsystem-dev
+      - libkf6statusnotifieritem-dev
+      - libkirigami-dev
+    override-pull: |
+      craftctl default
+      VER="$(sed -n 's/^project(KDropShelf VERSION \([0-9][0-9.]*\).*/\1/p' CMakeLists.txt | head -n1)"
+      craftctl set version="${VER}"
+    override-build: |
+      craftctl default
+      strip "${CRAFT_PART_INSTALL}/usr/bin/kdropshelf"

@@ -2,7 +2,8 @@ name: Build & Release Linux Packages
 
 on:
   push:
-    branches: [main]
+    tags:
+      - "v*.*.*"
   workflow_dispatch:
 
 permissions:
@@ -14,7 +15,7 @@ concurrency:
 
 jobs:
   meta:
-    name: Extract Version
+    name: Extract & Verify Version
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.ver.outputs.version }}
@@ -28,8 +29,13 @@ jobs:
             echo "Failed to extract version from CMakeLists.txt" >&2
             exit 1
           fi
+          TAG="v${VERSION}"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ "${GITHUB_REF_NAME}" != "${TAG}" ]; then
+            echo "Tag ${GITHUB_REF_NAME} does not match CMakeLists.txt version ${TAG}" >&2
+            exit 1
+          fi
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
-          echo "tag=v${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
 
   test:
     name: Unit Tests & QML Smoke Test (Arch Linux)
@@ -88,80 +94,25 @@ jobs:
         env:
           VERSION: ${{ needs.meta.outputs.version }}
         run: |
-          mkdir -p out stage bundle-scripts
+          mkdir -p out stage
           DESTDIR="${PWD}/stage" cmake --install build --strip
-
-          BIN="${PWD}/stage/usr/bin/kdropshelf"
-          file "${BIN}" | grep -q "stripped"
-          ! file "${BIN}" | grep -q "not stripped"
-          ! readelf -S "${BIN}" | grep -Eq '\.(debug_|symtab)'
-          ! strings "${BIN}" | grep -q 'smoke-test'
-
-          cat > bundle-scripts/install.sh <<'EOF'
-          #!/usr/bin/env bash
-          set -euo pipefail
-          PREFIX="${PREFIX:-/usr/local}"
-          SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-          mkdir -p "${PREFIX}/bin" "${PREFIX}/lib/systemd/user" \
-            "${PREFIX}/share/applications" "${PREFIX}/share/kio/servicemenus" \
-            "${PREFIX}/share/kwin/scripts" "${PREFIX}/share/plasma/plasmoids"
-          install -m 755 "${SCRIPT_DIR}/usr/bin/kdropshelf" "${PREFIX}/bin/kdropshelf"
-          sed "s|/usr/bin/kdropshelf|${PREFIX}/bin/kdropshelf|g" \
-            "${SCRIPT_DIR}/usr/lib/systemd/user/kdropshelf.service" \
-            > "${PREFIX}/lib/systemd/user/kdropshelf.service"
-          install -m 644 "${SCRIPT_DIR}/usr/share/applications/org.kde.kdropshelf.desktop" \
-            "${PREFIX}/share/applications/org.kde.kdropshelf.desktop"
-          install -m 644 "${SCRIPT_DIR}/usr/share/kio/servicemenus/kdropshelf-servicemenu.desktop" \
-            "${PREFIX}/share/kio/servicemenus/kdropshelf-servicemenu.desktop"
-          rm -rf "${PREFIX}/share/kwin/scripts/kdropshelf-shake"
-          cp -a "${SCRIPT_DIR}/usr/share/kwin/scripts/kdropshelf-shake" \
-            "${PREFIX}/share/kwin/scripts/kdropshelf-shake"
-          rm -rf "${PREFIX}/share/plasma/plasmoids/org.kde.kdropshelf.applet"
-          cp -a "${SCRIPT_DIR}/usr/share/plasma/plasmoids/org.kde.kdropshelf.applet" \
-            "${PREFIX}/share/plasma/plasmoids/org.kde.kdropshelf.applet"
-          mkdir -p "${PREFIX}/share/icons"
-          cp -a "${SCRIPT_DIR}/usr/share/icons/." "${PREFIX}/share/icons/"
-          echo "Installed KDropShelf to ${PREFIX}"
-          EOF
-          chmod +x bundle-scripts/install.sh
-
-          cat > bundle-scripts/uninstall.sh <<'EOF'
-          #!/usr/bin/env bash
-          set -euo pipefail
-          PREFIX="${PREFIX:-/usr/local}"
-          rm -f "${PREFIX}/bin/kdropshelf" \
-            "${PREFIX}/lib/systemd/user/kdropshelf.service" \
-            "${PREFIX}/share/applications/org.kde.kdropshelf.desktop" \
-            "${PREFIX}/share/kio/servicemenus/kdropshelf-servicemenu.desktop"
-          rm -rf "${PREFIX}/share/kwin/scripts/kdropshelf-shake" \
-            "${PREFIX}/share/plasma/plasmoids/org.kde.kdropshelf.applet"
-          rm -f "${PREFIX}/share/icons/breeze/status/22/kdropshelf-tray-"*.svg \
-            "${PREFIX}/share/icons/breeze-dark/status/22/kdropshelf-tray-"*.svg \
-            "${PREFIX}/share/icons/hicolor/scalable/status/kdropshelf-tray-"*.svg \
-            "${PREFIX}/share/icons/hicolor/scalable/apps/kdropshelf.svg"
-          echo "Uninstalled KDropShelf from ${PREFIX}"
-          EOF
-          chmod +x bundle-scripts/uninstall.sh
+          ./packaging/verify-binary.sh "${PWD}/stage/usr/bin/kdropshelf"
 
           for bundle_name in "kdropshelf-${VERSION}-linux-x86_64-bin" "kdropshelf-${VERSION}-linux-x86_64"; do
             bundle_dir="${PWD}/bundle/${bundle_name}"
             mkdir -p "${bundle_dir}"
             cp -a "${PWD}/stage/usr" "${bundle_dir}/"
-            cp -a bundle-scripts/install.sh bundle-scripts/uninstall.sh "${bundle_dir}/"
+            install -m 755 packaging/bundle/install.sh packaging/bundle/uninstall.sh "${bundle_dir}/"
             tar -C "${PWD}/bundle" -czf "out/${bundle_name}.tar.gz" "${bundle_name}"
           done
 
       - name: Build Arch .pkg.tar.zst
         run: |
           useradd -m builder
-          cp -r "${PWD}" /home/builder/repo
+          cp -a "${PWD}" /home/builder/repo
           chown -R builder:builder /home/builder/repo
           su - builder -c "cd /home/builder/repo/packaging && makepkg -f --noconfirm"
-          BIN="/home/builder/repo/packaging/pkg/kdropshelf/usr/bin/kdropshelf"
-          file "${BIN}" | grep -q "stripped"
-          ! file "${BIN}" | grep -q "not stripped"
-          ! readelf -S "${BIN}" | grep -Eq '\.(debug_|symtab)'
-          ! strings "${BIN}" | grep -q 'smoke-test'
+          ./packaging/verify-binary.sh "/home/builder/repo/packaging/pkg/kdropshelf/usr/bin/kdropshelf"
           cp /home/builder/repo/packaging/kdropshelf-[0-9]*.pkg.tar.zst out/
 
       - uses: actions/upload-artifact@v7
@@ -171,52 +122,62 @@ jobs:
           if-no-files-found: error
 
   arch-bin:
-    name: Arch Linux (-bin .pkg.tar.zst)
+    name: Arch Linux (-bin) & AUR PKGBUILDs (.SRCINFO)
     needs: [meta, arch]
     runs-on: ubuntu-latest
     container:
       image: archlinux:latest
     steps:
+      - uses: actions/checkout@v7
+
       - uses: actions/download-artifact@v8
         with:
           name: pkg-arch
           path: artifacts
 
-      - name: Build kdropshelf-bin package
+      - name: Build kdropshelf-bin package and generate AUR PKGBUILDs
         env:
           VERSION: ${{ needs.meta.outputs.version }}
+          TAG: ${{ needs.meta.outputs.tag }}
         run: |
-          pacman -Syu --noconfirm --needed pacman-contrib binutils fakeroot
+          pacman -Syu --noconfirm --needed pacman-contrib binutils fakeroot curl
           useradd -m builder
-          mkdir -p /home/builder/pkgbin out
-          cp "artifacts/kdropshelf-${VERSION}-linux-x86_64-bin.tar.gz" /home/builder/pkgbin/
-          cat > /home/builder/pkgbin/PKGBUILD <<EOF
-          pkgname=kdropshelf-bin
-          pkgver=${VERSION}
-          pkgrel=1
-          pkgdesc="Dropover-style floating drag-and-drop shelf for KDE Plasma 6 Wayland (prebuilt binary)"
-          arch=('x86_64')
-          url="https://github.com/jacostag/KDropShelf"
-          license=('GPL-3.0-or-later')
-          provides=('kdropshelf')
-          conflicts=('kdropshelf')
-          options=('!debug' 'strip')
-          depends=('qt6-base' 'qt6-declarative' 'layer-shell-qt' 'kglobalaccel' 'ki18n' 'kcoreaddons' 'kguiaddons' 'kconfig' 'kwindowsystem' 'kstatusnotifieritem' 'kirigami')
-          optdepends=('kdeconnect: share staged shelf items to paired devices' 'tar: create .tar.zst archives' 'zstd: Zstandard compression' 'zip: create .zip archives')
-          source=("kdropshelf-${VERSION}-linux-x86_64-bin.tar.gz")
-          sha256sums=('SKIP')
-          package() {
-            cp -a "\${srcdir}/kdropshelf-${VERSION}-linux-x86_64-bin/usr" "\${pkgdir}/"
-          }
-          EOF
+          mkdir -p /home/builder/pkgbin /home/builder/pkgsrc out/aur-kdropshelf out/aur-kdropshelf-bin
+
+          BIN_TAR="artifacts/kdropshelf-${VERSION}-linux-x86_64-bin.tar.gz"
+          BIN_SHA=$(sha256sum "${BIN_TAR}" | awk '{print $1}')
+          cp "${BIN_TAR}" /home/builder/pkgbin/
+          sed -e "s/@VERSION@/${VERSION}/g" -e "s/@SHA256@/${BIN_SHA}/g" \
+            packaging/aur/PKGBUILD.bin.in > /home/builder/pkgbin/PKGBUILD
+
           chown -R builder:builder /home/builder/pkgbin
-          su - builder -c "cd /home/builder/pkgbin && makepkg -f -d --noconfirm"
+          su - builder -c "cd /home/builder/pkgbin && makepkg -f --noconfirm"
+          su - builder -c "cd /home/builder/pkgbin && makepkg --printsrcinfo > .SRCINFO"
           cp /home/builder/pkgbin/kdropshelf-bin-*.pkg.tar.zst out/
+          cp /home/builder/pkgbin/PKGBUILD /home/builder/pkgbin/.SRCINFO out/aur-kdropshelf-bin/
+
+          SRC_SHA="SKIP"
+          if curl -fsSL -o /tmp/src.tar.gz "https://github.com/${{ github.repository }}/archive/refs/tags/${TAG}.tar.gz"; then
+            SRC_SHA=$(sha256sum /tmp/src.tar.gz | awk '{print $1}')
+          fi
+          sed -e "s/@VERSION@/${VERSION}/g" -e "s/@SHA256@/${SRC_SHA}/g" \
+            packaging/aur/PKGBUILD.src.in > /home/builder/pkgsrc/PKGBUILD
+          chown -R builder:builder /home/builder/pkgsrc
+          su - builder -c "cd /home/builder/pkgsrc && makepkg --printsrcinfo > .SRCINFO"
+          cp /home/builder/pkgsrc/PKGBUILD /home/builder/pkgsrc/.SRCINFO out/aur-kdropshelf/
 
       - uses: actions/upload-artifact@v7
         with:
           name: pkg-arch-bin
-          path: out/*
+          path: out/*.pkg.tar.zst
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: aur-pkgbuilds
+          path: |
+            out/aur-kdropshelf
+            out/aur-kdropshelf-bin
           if-no-files-found: error
 
   fedora:
@@ -253,41 +214,10 @@ jobs:
         run: |
           mkdir -p out rpmbuild/{BUILD,RPMS,SOURCES,SPECS,SRPMS} stage
           DESTDIR="${PWD}/stage" cmake --install build --strip
+          ./packaging/verify-binary.sh "${PWD}/stage/usr/bin/kdropshelf"
 
-          BIN="${PWD}/stage/usr/bin/kdropshelf"
-          file "${BIN}" | grep -q "stripped"
-          ! file "${BIN}" | grep -q "not stripped"
-          ! readelf -S "${BIN}" | grep -Eq '\.(debug_|symtab)'
-          ! strings "${BIN}" | grep -q 'smoke-test'
-
-          cat > rpmbuild/SPECS/kdropshelf.spec <<EOF
-          %global debug_package %{nil}
-          Name:           kdropshelf
-          Version:        ${VERSION}
-          Release:        1%{?dist}
-          Summary:        Dropover-style floating drag-and-drop shelf for KDE Plasma 6 Wayland
-          License:        GPL-3.0-or-later
-          URL:            https://github.com/jacostag/KDropShelf
-          Requires:       qt6-qtbase qt6-qtdeclarative layer-shell-qt kf6-kglobalaccel kf6-ki18n kf6-kcoreaddons kf6-kguiaddons kf6-kconfig kf6-kwindowsystem kf6-kstatusnotifieritem kf6-kirigami
-
-          %description
-          Native Dropover-style floating drag-and-drop staging shelf for KDE Plasma 6 Wayland.
-
-          %install
-          cp -a "${PWD}/stage/usr" %{buildroot}/
-
-          %files
-          /usr/bin/kdropshelf
-          /usr/lib/systemd/user/kdropshelf.service
-          /usr/share/applications/org.kde.kdropshelf.desktop
-          /usr/share/kio/servicemenus/kdropshelf-servicemenu.desktop
-          /usr/share/kwin/scripts/kdropshelf-shake
-          /usr/share/plasma/plasmoids/org.kde.kdropshelf.applet
-          /usr/share/icons/breeze/status/22/kdropshelf-tray-*.svg
-          /usr/share/icons/breeze-dark/status/22/kdropshelf-tray-*.svg
-          /usr/share/icons/hicolor/scalable/status/kdropshelf-tray-*.svg
-          /usr/share/icons/hicolor/scalable/apps/kdropshelf.svg
-          EOF
+          sed -e "s|@VERSION@|${VERSION}|g" -e "s|@STAGE_DIR@|${PWD}/stage|g" \
+            packaging/fedora/kdropshelf.spec.in > rpmbuild/SPECS/kdropshelf.spec
           rpmbuild --define "_topdir ${PWD}/rpmbuild" -bb rpmbuild/SPECS/kdropshelf.spec
           cp rpmbuild/RPMS/x86_64/kdropshelf-*.rpm out/
 
@@ -331,25 +261,9 @@ jobs:
         run: |
           mkdir -p out pkgdeb/DEBIAN
           DESTDIR="${PWD}/pkgdeb" cmake --install build --strip
+          ./packaging/verify-binary.sh "${PWD}/pkgdeb/usr/bin/kdropshelf"
 
-          BIN="${PWD}/pkgdeb/usr/bin/kdropshelf"
-          file "${BIN}" | grep -q "stripped"
-          ! file "${BIN}" | grep -q "not stripped"
-          ! readelf -S "${BIN}" | grep -Eq '\.(debug_|symtab)'
-          ! strings "${BIN}" | grep -q 'smoke-test'
-
-          cat > pkgdeb/DEBIAN/control <<EOF
-          Package: kdropshelf
-          Version: ${VERSION}-1
-          Section: kde
-          Priority: optional
-          Architecture: amd64
-          Maintainer: jacostag <5092159+jacostag@users.noreply.github.com>
-          Depends: libqt6core6t64 | libqt6core6, libqt6gui6, libqt6widgets6, libqt6qml6, libqt6quick6, libqt6dbus6, libqt6network6, liblayershellqtinterface6, libkf6globalaccel6, libkf6i18n6, libkf6coreaddons6, libkf6guiaddons6, libkf6configcore6, libkf6windowsystem6, libkf6statusnotifieritem6, qml6-module-org-kde-kirigami
-          Description: Dropover-style floating drag-and-drop shelf for KDE Plasma 6 Wayland
-           Native KDE Plasma 6 Wayland floating staging shelf with KGlobalAccel,
-           KWin 6 cursor shake, LayerShellQt screen-edge strip, and KDE Connect sharing.
-          EOF
+          sed "s/@VERSION@/${VERSION}/g" packaging/deb/control.in > pkgdeb/DEBIAN/control
           dpkg-deb --build --root-owner-group pkgdeb "out/kdropshelf-${VERSION}-debian-trixie-amd64.deb"
 
       - uses: actions/upload-artifact@v7
@@ -392,25 +306,9 @@ jobs:
         run: |
           mkdir -p out pkgdeb/DEBIAN
           DESTDIR="${PWD}/pkgdeb" cmake --install build --strip
+          ./packaging/verify-binary.sh "${PWD}/pkgdeb/usr/bin/kdropshelf"
 
-          BIN="${PWD}/pkgdeb/usr/bin/kdropshelf"
-          file "${BIN}" | grep -q "stripped"
-          ! file "${BIN}" | grep -q "not stripped"
-          ! readelf -S "${BIN}" | grep -Eq '\.(debug_|symtab)'
-          ! strings "${BIN}" | grep -q 'smoke-test'
-
-          cat > pkgdeb/DEBIAN/control <<EOF
-          Package: kdropshelf
-          Version: ${VERSION}-1
-          Section: kde
-          Priority: optional
-          Architecture: amd64
-          Maintainer: jacostag <5092159+jacostag@users.noreply.github.com>
-          Depends: libqt6core6t64 | libqt6core6, libqt6gui6, libqt6widgets6, libqt6qml6, libqt6quick6, libqt6dbus6, libqt6network6, liblayershellqtinterface6, libkf6globalaccel6, libkf6i18n6, libkf6coreaddons6, libkf6guiaddons6, libkf6configcore6, libkf6windowsystem6, libkf6statusnotifieritem6, qml6-module-org-kde-kirigami
-          Description: Dropover-style floating drag-and-drop shelf for KDE Plasma 6 Wayland
-           Native KDE Plasma 6 Wayland floating staging shelf with KGlobalAccel,
-           KWin 6 cursor shake, LayerShellQt screen-edge strip, and KDE Connect sharing.
-          EOF
+          sed "s/@VERSION@/${VERSION}/g" packaging/deb/control.in > pkgdeb/DEBIAN/control
           dpkg-deb --build --root-owner-group pkgdeb "out/kdropshelf-${VERSION}-ubuntu-25.04-amd64.deb"
 
       - uses: actions/upload-artifact@v7
@@ -419,9 +317,44 @@ jobs:
           path: out/*
           if-no-files-found: error
 
+  appimage:
+    name: AppImage (x86_64)
+    needs: [meta, test]
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install build and AppImage dependencies
+        run: |
+          pacman -Syu --noconfirm --needed \
+            base-devel cmake ninja extra-cmake-modules curl file binutils \
+            qt6-base qt6-declarative layer-shell-qt \
+            kglobalaccel ki18n kcoreaddons kguiaddons kconfig \
+            kwindowsystem kstatusnotifieritem kirigami \
+            qqc2-desktop-style tar zstd zip
+
+      - name: Configure, build and bundle AppImage
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          cmake -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/usr \
+            -DBUILD_TESTING=OFF
+          cmake --build build
+          ./packaging/appimage/build-appimage.sh "${VERSION}" build out
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pkg-appimage
+          path: out/*.AppImage
+          if-no-files-found: error
+
   release:
     name: Publish GitHub Release
-    needs: [meta, arch, arch-bin, fedora, debian, ubuntu]
+    needs: [meta, arch, arch-bin, fedora, debian, ubuntu, appimage]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -429,11 +362,21 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           path: release-packages
+          pattern: pkg-*
           merge-multiple: true
 
-      - name: Generate checksums
+      - uses: actions/download-artifact@v8
+        with:
+          name: aur-pkgbuilds
+          path: aur-pkgbuilds
+
+      - name: Package AUR PKGBUILD bundles & generate checksums
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
         run: |
-          (cd release-packages && sha256sum * > /tmp/SHA256SUMS.txt && mv /tmp/SHA256SUMS.txt SHA256SUMS.txt)
+          tar -C aur-pkgbuilds -czf "release-packages/kdropshelf-${VERSION}-aur-pkgbuilds.tar.gz" \
+            aur-kdropshelf aur-kdropshelf-bin
+          (cd release-packages && sha256sum -- * > /tmp/SHA256SUMS.txt && mv /tmp/SHA256SUMS.txt SHA256SUMS.txt)
           ls -lh release-packages
 
       - name: Publish single versioned Latest release
@@ -463,12 +406,15 @@ jobs:
             cat <<EOF
 
           ### Included Precompiled Packages (No Build Required)
+          - **AppImage**: \`kdropshelf-${VERSION}-x86_64.AppImage\`
           - **Precompiled Binary Bundle**: \`kdropshelf-${VERSION}-linux-x86_64-bin.tar.gz\`
           - **Universal Tarball**: \`kdropshelf-${VERSION}-linux-x86_64.tar.gz\`
           - **Arch Linux (\`kdropshelf\` & \`kdropshelf-bin\`)**: \`*.pkg.tar.zst\`
+          - **AUR PKGBUILDs + \`.SRCINFO\`**: \`kdropshelf-${VERSION}-aur-pkgbuilds.tar.gz\`
           - **Fedora**: \`*.rpm\`
           - **Debian Trixie**: \`kdropshelf-${VERSION}-debian-trixie-amd64.deb\`
           - **Ubuntu 25.04**: \`kdropshelf-${VERSION}-ubuntu-25.04-amd64.deb\`
+          - **Nix Flake**: \`nix run github:${GH_REPO}/${TAG}\`
           - **Checksums**: \`SHA256SUMS.txt\`
           EOF
           } > release-notes.md
@@ -494,3 +440,47 @@ jobs:
               --notes-file release-notes.md \
               --latest
           fi
+
+  aur-publish:
+    name: Publish to AUR (Optional)
+    needs: [meta, arch-bin, release]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: aur-pkgbuilds
+          path: aur-pkgbuilds
+
+      - name: Push PKGBUILDs to AUR if AUR_SSH_PRIVATE_KEY is configured
+        env:
+          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          if [ -z "${AUR_SSH_PRIVATE_KEY}" ]; then
+            echo "AUR_SSH_PRIVATE_KEY secret is not configured; skipping AUR push."
+            exit 0
+          fi
+
+          mkdir -p ~/.ssh
+          printf '%s\n' "${AUR_SSH_PRIVATE_KEY}" > ~/.ssh/aur
+          chmod 600 ~/.ssh/aur
+          ssh-keyscan -H aur.archlinux.org >> ~/.ssh/known_hosts 2>/dev/null
+          export GIT_SSH_COMMAND="ssh -i ~/.ssh/aur -o IdentitiesOnly=yes"
+
+          for pkg in kdropshelf kdropshelf-bin; do
+            dir="aur-repo-${pkg}"
+            git clone "ssh://aur@aur.archlinux.org/${pkg}.git" "${dir}"
+            cp "aur-pkgbuilds/aur-${pkg}/PKGBUILD" "aur-pkgbuilds/aur-${pkg}/.SRCINFO" "${dir}/"
+            cd "${dir}"
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            if ! git diff --quiet; then
+              git add PKGBUILD .SRCINFO
+              git commit -m "chore: update ${pkg} to ${VERSION}"
+              git push origin HEAD:master
+            else
+              echo "${pkg} is already at ${VERSION}."
+            fi
+            cd ..
+          done

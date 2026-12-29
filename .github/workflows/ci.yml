@@ -3,7 +3,6 @@ name: CI Build & Tests
 on:
   pull_request:
   push:
-    branches-ignore: [main]
   workflow_dispatch:
 
 permissions:
@@ -14,6 +13,39 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  lint:
+    name: Lint Workflows, Scripts & Manifests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Lint GitHub Actions workflows (actionlint)
+        run: |
+          bash <(curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash)
+          ./actionlint
+
+      - name: Lint shell scripts (shellcheck)
+        run: |
+          shellcheck \
+            scripts/*.sh \
+            packaging/verify-binary.sh \
+            packaging/bundle/*.sh \
+            packaging/appimage/*.sh
+
+      - name: Validate YAML manifests (Flatpak, Snap, GitHub config)
+        run: |
+          python3 -c '
+          import glob, yaml
+          paths = (
+              glob.glob(".github/**/*.yml", recursive=True)
+              + ["packaging/flatpak/org.kde.kdropshelf.yml", "packaging/snap/snapcraft.yaml"]
+          )
+          for p in sorted(paths):
+              with open(p, encoding="utf-8") as f:
+                  yaml.safe_load(f)
+              print("OK:", p)
+          '
+
   build-and-test:
     name: Build, Unit Tests & QML Smoke Test (Arch Linux)
     runs-on: ubuntu-latest

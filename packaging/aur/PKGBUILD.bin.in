@@ -1,0 +1,36 @@
+# Maintainer: jacostag <5092159+jacostag@users.noreply.github.com>
+pkgname=kdropshelf-bin
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc="Dropover-style floating drag-and-drop shelf for KDE Plasma 6 Wayland (prebuilt binary)"
+arch=('x86_64')
+url="https://github.com/jacostag/KDropShelf"
+license=('GPL-3.0-or-later')
+provides=('kdropshelf')
+conflicts=('kdropshelf')
+options=('!debug' 'strip')
+depends=(
+  'qt6-base'
+  'qt6-declarative'
+  'layer-shell-qt'
+  'kglobalaccel'
+  'ki18n'
+  'kcoreaddons'
+  'kguiaddons'
+  'kconfig'
+  'kwindowsystem'
+  'kstatusnotifieritem'
+  'kirigami'
+)
+optdepends=(
+  'kdeconnect: share staged shelf items to paired devices'
+  'tar: create .tar.zst archives'
+  'zstd: Zstandard compression for .tar.zst archives'
+  'zip: create .zip archives'
+)
+source=("https://github.com/jacostag/KDropShelf/releases/download/v${pkgver}/kdropshelf-${pkgver}-linux-x86_64-bin.tar.gz")
+sha256sums=('@SHA256@')
+
+package() {
+  cp -a "${srcdir}/kdropshelf-${pkgver}-linux-x86_64-bin/usr" "${pkgdir}/"
+}

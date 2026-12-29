@@ -1,0 +1,55 @@
+name: Bug Report
+description: Report a crash, glitch, or unexpected behavior in KDropShelf
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: KDropShelf version
+      placeholder: "e.g. 0.2.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: install_method
+    attributes:
+      label: Install method
+      options:
+        - Arch / AUR (.pkg.tar.zst)
+        - Fedora (.rpm)
+        - Debian / Ubuntu (.deb)
+        - AppImage
+        - Nix Flake
+        - Precompiled Tarball (.tar.gz)
+        - Built from source
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Distro & KDE Plasma version
+      placeholder: "e.g. CachyOS / Arch Linux, Plasma 6.3, Wayland"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: How can we reproduce the problem?
+      placeholder: |
+        1. Press Meta+Shift+D
+        2. Drag a file onto the shelf
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs. actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Output / logs (optional)
+      render: shell

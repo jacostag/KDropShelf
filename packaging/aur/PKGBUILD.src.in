@@ -1,0 +1,47 @@
+# Maintainer: jacostag <5092159+jacostag@users.noreply.github.com>
+pkgname=kdropshelf
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc="Dropover-style floating drag-and-drop shelf for KDE Plasma 6 Wayland"
+arch=('x86_64' 'aarch64')
+url="https://github.com/jacostag/KDropShelf"
+license=('GPL-3.0-or-later')
+options=('!debug' 'strip')
+depends=(
+  'qt6-base'
+  'qt6-declarative'
+  'layer-shell-qt'
+  'kglobalaccel'
+  'ki18n'
+  'kcoreaddons'
+  'kguiaddons'
+  'kconfig'
+  'kwindowsystem'
+  'kstatusnotifieritem'
+  'kirigami'
+)
+optdepends=(
+  'kdeconnect: share staged shelf items to paired devices'
+  'tar: create .tar.zst archives'
+  'zstd: Zstandard compression for .tar.zst archives'
+  'zip: create .zip archives'
+)
+makedepends=(
+  'cmake'
+  'ninja'
+  'extra-cmake-modules'
+)
+source=("kdropshelf-${pkgver}.tar.gz::https://github.com/jacostag/KDropShelf/archive/refs/tags/v${pkgver}.tar.gz")
+sha256sums=('@SHA256@')
+
+build() {
+  cmake -B "${srcdir}/build" -S "${srcdir}/KDropShelf-${pkgver}" -G Ninja \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX=/usr \
+    -DBUILD_TESTING=OFF
+  cmake --build "${srcdir}/build"
+}
+
+package() {
+  DESTDIR="${pkgdir}" cmake --install "${srcdir}/build" --strip
+}

@@ -1,0 +1,26 @@
+%global debug_package %{nil}
+Name:           kdropshelf
+Version:        @VERSION@
+Release:        1%{?dist}
+Summary:        Dropover-style floating drag-and-drop shelf for KDE Plasma 6 Wayland
+License:        GPL-3.0-or-later
+URL:            https://github.com/jacostag/KDropShelf
+Requires:       qt6-qtbase qt6-qtdeclarative layer-shell-qt kf6-kglobalaccel kf6-ki18n kf6-kcoreaddons kf6-kguiaddons kf6-kconfig kf6-kwindowsystem kf6-kstatusnotifieritem kf6-kirigami
+
+%description
+Native Dropover-style floating drag-and-drop staging shelf for KDE Plasma 6 Wayland.
+
+%install
+cp -a "@STAGE_DIR@/usr" %{buildroot}/
+
+%files
+/usr/bin/kdropshelf
+/usr/lib/systemd/user/kdropshelf.service
+/usr/share/applications/org.kde.kdropshelf.desktop
+/usr/share/kio/servicemenus/kdropshelf-servicemenu.desktop
+/usr/share/kwin/scripts/kdropshelf-shake
+/usr/share/plasma/plasmoids/org.kde.kdropshelf.applet
+/usr/share/icons/breeze/status/22/kdropshelf-tray-*.svg
+/usr/share/icons/breeze-dark/status/22/kdropshelf-tray-*.svg
+/usr/share/icons/hicolor/scalable/status/kdropshelf-tray-*.svg
+/usr/share/icons/hicolor/scalable/apps/kdropshelf.svg
