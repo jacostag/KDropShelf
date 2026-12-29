@@ -63,10 +63,15 @@ public:
   Q_INVOKABLE void stopLanShare();
   Q_INVOKABLE void copyLanShareUrl();
   Q_INVOKABLE void runCustomActionById(const QString &actionId);
+  Q_INVOKABLE bool customActionMatchesShelf(const QString &actionId) const;
+  Q_INVOKABLE QVariantMap testCustomAction(const QString &matchRegex,
+                                           const QString &command,
+                                           const QString &samplePath) const;
   Q_INVOKABLE QVariantMap buildPreview(int index);
 
   static QString formatPaths(const QVector<ShelfItem> &items, const QString &format);
   static QString shellQuote(const QString &path);
+  static QString expandCommandTemplate(const QString &cmdTemplate, const QStringList &quotedPaths);
   static QString computeRenamedFileName(const QString &originalFileName,
                                         const QString &prefix,
                                         const QString &suffix,
@@ -87,7 +92,9 @@ private:
   void setBusy(bool value);
   void writeClipboardText(const QString &text);
   QString resolveOutputDir() const;
-  void executeCustomCommand(const QString &actionLabel, const QString &cmdTemplate);
+  void executeCustomCommand(const QString &actionLabel,
+                            const QString &cmdTemplate,
+                            const QString &outputBehavior = QStringLiteral("auto"));
 
   ShelfModel *m_model = nullptr;
   AppSettings *m_settings = nullptr;

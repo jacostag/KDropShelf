@@ -5,15 +5,18 @@
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusPendingCall>
+#include <QDesktopServices>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QFileSystemWatcher>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QProcess>
 #include <QStandardPaths>
 #include <QTextStream>
+#include <QUrl>
 #include <QUuid>
 #include <algorithm>
 
@@ -22,8 +25,27 @@ AppSettings::AppSettings(const QString &configName, bool syncKWinOnSave, QObject
   , m_config(KSharedConfig::openConfig(configName))
   , m_syncKWinOnSave(syncKWinOnSave)
 {
+  const QFileInfo cfgInfo(configName);
+  if (cfgInfo.isAbsolute()) {
+    m_customActionsDir = cfgInfo.absolutePath() + QStringLiteral("/actions");
+  } else {
+    const QString cfgRoot = QStandardPaths::writableLocation(QStandardPaths::ConfigLocation);
+    m_customActionsDir = (cfgRoot.isEmpty() ? QDir::homePath() + QStringLiteral("/.config") : cfgRoot)
+      + QStringLiteral("/kdropshelf/actions");
+  }
   const QString downloads = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
   m_archiveOutputDir = downloads.isEmpty() ? QDir::homePath() : downloads;
+  m_actionsWatcher = new QFileSystemWatcher(this);
+  connect(m_actionsWatcher, &QFileSystemWatcher::directoryChanged, this, [this]() {
+    if (!m_suppressWatcherReload) {
+      reloadCustomActionsFromDisk();
+    }
+  });
+  connect(m_actionsWatcher, &QFileSystemWatcher::fileChanged, this, [this]() {
+    if (!m_suppressWatcherReload) {
+      reloadCustomActionsFromDisk();
+    }
+  });
   load();
   syncKWinShakeConfig();
   refreshAutostartState();
@@ -70,43 +92,7 @@ void AppSettings::load() {
   m_pathCopyFormat = actions.readEntry(QStringLiteral("PathCopyFormat"), QStringLiteral("newline"));
   m_kdeConnectMode = actions.readEntry(QStringLiteral("KdeConnectMode"), QStringLiteral("picker"));
 
-  m_customActions.clear();
-  if (actions.hasKey(QStringLiteral("CustomActionsJson"))) {
-    const QByteArray rawJson = actions.readEntry(QStringLiteral("CustomActionsJson"), QString()).toUtf8();
-    const QJsonDocument doc = QJsonDocument::fromJson(rawJson);
-    if (doc.isArray()) {
-      for (const QJsonValue &val : doc.array()) {
-        if (!val.isObject()) {
-          continue;
-        }
-        const QJsonObject obj = val.toObject();
-        QString id = obj.value(QStringLiteral("id")).toString().trimmed();
-        if (id.isEmpty()) {
-          id = QUuid::createUuid().toString(QUuid::WithoutBraces);
-        }
-        QVariantMap entry;
-        entry.insert(QStringLiteral("id"), id);
-        entry.insert(QStringLiteral("name"), obj.value(QStringLiteral("name")).toString());
-        entry.insert(QStringLiteral("command"), obj.value(QStringLiteral("command")).toString());
-        entry.insert(QStringLiteral("enabled"), obj.value(QStringLiteral("enabled")).toBool(false));
-        m_customActions.push_back(entry);
-      }
-    }
-  } else {
-    m_customActions = defaultCustomActions();
-    const QString legacyName = actions.readEntry(QStringLiteral("CustomActionName"), QStringLiteral("Custom Action")).trimmed();
-    const QString legacyCommand = actions.readEntry(QStringLiteral("CustomActionCommand"), QString()).trimmed();
-    if (!legacyCommand.isEmpty()) {
-      QVariantMap migrated;
-      migrated.insert(QStringLiteral("id"), QUuid::createUuid().toString(QUuid::WithoutBraces));
-      migrated.insert(QStringLiteral("name"), legacyName.isEmpty()
-                                                ? QStringLiteral("Custom Action")
-                                                : legacyName);
-      migrated.insert(QStringLiteral("command"), legacyCommand);
-      migrated.insert(QStringLiteral("enabled"), true);
-      m_customActions.prepend(migrated);
-    }
-  }
+  loadCustomActions();
 }
 
 void AppSettings::save() {
@@ -140,21 +126,6 @@ void AppSettings::save() {
   actions.writeEntry(QStringLiteral("ZstdCompressionLevel"), m_zstdCompressionLevel);
   actions.writeEntry(QStringLiteral("PathCopyFormat"), m_pathCopyFormat);
   actions.writeEntry(QStringLiteral("KdeConnectMode"), m_kdeConnectMode);
-
-  QJsonArray customArr;
-  for (const QVariant &v : m_customActions) {
-    const QVariantMap map = v.toMap();
-    QJsonObject obj;
-    obj.insert(QStringLiteral("id"), map.value(QStringLiteral("id")).toString());
-    obj.insert(QStringLiteral("name"), map.value(QStringLiteral("name")).toString());
-    obj.insert(QStringLiteral("command"), map.value(QStringLiteral("command")).toString());
-    obj.insert(QStringLiteral("enabled"), map.value(QStringLiteral("enabled")).toBool());
-    customArr.append(obj);
-  }
-  actions.writeEntry(
-    QStringLiteral("CustomActionsJson"),
-    QString::fromUtf8(QJsonDocument(customArr).toJson(QJsonDocument::Compact))
-  );
 
   m_config->sync();
 }
@@ -421,37 +392,235 @@ void AppSettings::setKdeConnectMode(const QString &value) {
   Q_EMIT kdeConnectModeChanged();
 }
 
+QString AppSettings::normalizeOutputBehavior(const QString &behavior) {
+  const QString b = behavior.trimmed().toLower();
+  if (b == QStringLiteral("copy") || b == QStringLiteral("notify") || b == QStringLiteral("none")) {
+    return b;
+  }
+  return QStringLiteral("auto");
+}
+
 QVariantList AppSettings::defaultCustomActions() {
-  auto makeAction = [](const QString &id, const QString &name, const QString &command) {
+  auto makeAction = [](const QString &id,
+                       const QString &name,
+                       const QString &command,
+                       const QString &iconKey,
+                       const QString &matchRegex,
+                       const QString &outputBehavior) {
     QVariantMap m;
     m.insert(QStringLiteral("id"), id);
     m.insert(QStringLiteral("name"), name);
     m.insert(QStringLiteral("command"), command);
     m.insert(QStringLiteral("enabled"), false);
+    m.insert(QStringLiteral("iconKey"), iconKey);
+    m.insert(QStringLiteral("matchRegex"), matchRegex);
+    m.insert(QStringLiteral("outputBehavior"), outputBehavior);
     return m;
   };
   return {
     makeAction(
       QStringLiteral("preset-0x0"),
       QStringLiteral("Upload to 0x0.st"),
-      QStringLiteral("curl -sF file=@%f https://0x0.st")
+      QStringLiteral("curl -sF file=@%f https://0x0.st"),
+      QStringLiteral("cloud-upload"),
+      QString(),
+      QStringLiteral("auto")
     ),
     makeAction(
       QStringLiteral("preset-optimize-images"),
       QStringLiteral("Optimize Images"),
-      QStringLiteral("for f in %F; do magick \"$f\" -strip -quality 82 \"$f\"; done && echo \"Optimized\"")
+      QStringLiteral("for f in %F; do magick \"$f\" -strip -quality 82 \"$f\"; done && echo \"Optimized\""),
+      QStringLiteral("image-x-generic"),
+      QStringLiteral("image/|\\.(png|jpe?g|webp)$"),
+      QStringLiteral("notify")
     ),
     makeAction(
       QStringLiteral("preset-kate"),
       QStringLiteral("Open in Kate"),
-      QStringLiteral("kate %F")
+      QStringLiteral("kate %F"),
+      QStringLiteral("document-edit"),
+      QString(),
+      QStringLiteral("none")
     ),
     makeAction(
       QStringLiteral("preset-sha256"),
       QStringLiteral("Copy SHA-256"),
-      QStringLiteral("sha256sum %F | wl-copy && echo \"SHA-256 copied\"")
+      QStringLiteral("sha256sum %F"),
+      QStringLiteral("security-high"),
+      QString(),
+      QStringLiteral("copy")
     )
   };
+}
+
+void AppSettings::loadCustomActions() {
+  QDir dir(m_customActionsDir);
+  dir.mkpath(QStringLiteral("."));
+  reloadCustomActionsFromDisk();
+
+  if (!m_customActions.isEmpty()) {
+    return;
+  }
+
+  // Migrate legacy KConfig CustomActionsJson or single CustomActionCommand into per-file JSONs.
+  const KConfigGroup actions = m_config->group(QStringLiteral("Actions"));
+  QVariantList seed;
+  if (actions.hasKey(QStringLiteral("CustomActionsJson"))) {
+    const QByteArray rawJson = actions.readEntry(QStringLiteral("CustomActionsJson"), QString()).toUtf8();
+    const QJsonDocument doc = QJsonDocument::fromJson(rawJson);
+    if (doc.isArray()) {
+      for (const QJsonValue &val : doc.array()) {
+        if (!val.isObject()) {
+          continue;
+        }
+        const QJsonObject obj = val.toObject();
+        QString id = obj.value(QStringLiteral("id")).toString().trimmed();
+        if (id.isEmpty()) {
+          id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        }
+        QVariantMap entry;
+        entry.insert(QStringLiteral("id"), id);
+        entry.insert(QStringLiteral("name"), obj.value(QStringLiteral("name")).toString());
+        entry.insert(QStringLiteral("command"), obj.value(QStringLiteral("command")).toString());
+        entry.insert(QStringLiteral("enabled"), obj.value(QStringLiteral("enabled")).toBool(false));
+        entry.insert(QStringLiteral("iconKey"), obj.value(QStringLiteral("iconKey")).toString(QStringLiteral("utilities-terminal")));
+        entry.insert(QStringLiteral("matchRegex"), obj.value(QStringLiteral("matchRegex")).toString());
+        entry.insert(QStringLiteral("outputBehavior"), normalizeOutputBehavior(obj.value(QStringLiteral("outputBehavior")).toString()));
+        seed.push_back(entry);
+      }
+    }
+  } else {
+    seed = defaultCustomActions();
+    const QString legacyName = actions.readEntry(QStringLiteral("CustomActionName"), QStringLiteral("Custom Action")).trimmed();
+    const QString legacyCommand = actions.readEntry(QStringLiteral("CustomActionCommand"), QString()).trimmed();
+    if (!legacyCommand.isEmpty()) {
+      QVariantMap migrated;
+      migrated.insert(QStringLiteral("id"), QUuid::createUuid().toString(QUuid::WithoutBraces));
+      migrated.insert(QStringLiteral("name"), legacyName.isEmpty() ? QStringLiteral("Custom Action") : legacyName);
+      migrated.insert(QStringLiteral("command"), legacyCommand);
+      migrated.insert(QStringLiteral("enabled"), true);
+      migrated.insert(QStringLiteral("iconKey"), QStringLiteral("utilities-terminal"));
+      migrated.insert(QStringLiteral("matchRegex"), QString());
+      migrated.insert(QStringLiteral("outputBehavior"), QStringLiteral("auto"));
+      seed.prepend(migrated);
+    }
+  }
+
+  m_suppressWatcherReload = true;
+  m_customActions = seed;
+  for (qsizetype i = 0; i < m_customActions.size(); ++i) {
+    QVariantMap entry = m_customActions.at(i).toMap();
+    entry.insert(QStringLiteral("order"), static_cast<int>(i));
+    m_customActions[i] = entry;
+    writeCustomActionFile(entry);
+  }
+  m_suppressWatcherReload = false;
+  refreshCustomActionWatcher();
+}
+
+void AppSettings::reloadCustomActionsFromDisk() {
+  QDir dir(m_customActionsDir);
+  if (!dir.exists()) {
+    return;
+  }
+  const QFileInfoList files = dir.entryInfoList({QStringLiteral("*.json")}, QDir::Files, QDir::Name);
+  QVariantList loaded;
+  for (const QFileInfo &fi : files) {
+    QFile f(fi.absoluteFilePath());
+    if (!f.open(QIODevice::ReadOnly)) {
+      continue;
+    }
+    const QJsonDocument doc = QJsonDocument::fromJson(f.readAll());
+    if (!doc.isObject()) {
+      continue;
+    }
+    const QJsonObject obj = doc.object();
+    QString id = obj.value(QStringLiteral("id")).toString().trimmed();
+    if (id.isEmpty()) {
+      id = fi.completeBaseName();
+    }
+    QVariantMap entry;
+    entry.insert(QStringLiteral("id"), id);
+    entry.insert(QStringLiteral("name"), obj.value(QStringLiteral("name")).toString());
+    entry.insert(QStringLiteral("command"), obj.value(QStringLiteral("command")).toString());
+    entry.insert(QStringLiteral("enabled"), obj.value(QStringLiteral("enabled")).toBool(false));
+    const QString iconKey = obj.value(QStringLiteral("iconKey")).toString().trimmed();
+    entry.insert(QStringLiteral("iconKey"), iconKey.isEmpty() ? QStringLiteral("utilities-terminal") : iconKey);
+    entry.insert(QStringLiteral("matchRegex"), obj.value(QStringLiteral("matchRegex")).toString());
+    entry.insert(QStringLiteral("outputBehavior"), normalizeOutputBehavior(obj.value(QStringLiteral("outputBehavior")).toString()));
+    entry.insert(QStringLiteral("order"), obj.value(QStringLiteral("order")).toInt(10000));
+    loaded.push_back(entry);
+  }
+  std::stable_sort(loaded.begin(), loaded.end(), [](const QVariant &a, const QVariant &b) {
+    return a.toMap().value(QStringLiteral("order")).toInt()
+         < b.toMap().value(QStringLiteral("order")).toInt();
+  });
+  if (loaded != m_customActions) {
+    m_customActions = loaded;
+    Q_EMIT customActionsChanged();
+  }
+  refreshCustomActionWatcher();
+}
+
+void AppSettings::refreshCustomActionWatcher() {
+  if (!m_actionsWatcher) {
+    return;
+  }
+  const QStringList existingDirs = m_actionsWatcher->directories();
+  if (!existingDirs.isEmpty()) {
+    m_actionsWatcher->removePaths(existingDirs);
+  }
+  const QStringList existingFiles = m_actionsWatcher->files();
+  if (!existingFiles.isEmpty()) {
+    m_actionsWatcher->removePaths(existingFiles);
+  }
+  QDir dir(m_customActionsDir);
+  if (!dir.exists()) {
+    return;
+  }
+  m_actionsWatcher->addPath(m_customActionsDir);
+  const QFileInfoList files = dir.entryInfoList({QStringLiteral("*.json")}, QDir::Files);
+  for (const QFileInfo &fi : files) {
+    m_actionsWatcher->addPath(fi.absoluteFilePath());
+  }
+}
+
+bool AppSettings::writeCustomActionFile(const QVariantMap &entry) const {
+  const QString id = entry.value(QStringLiteral("id")).toString().trimmed();
+  if (id.isEmpty()) {
+    return false;
+  }
+  QDir().mkpath(m_customActionsDir);
+  QJsonObject obj;
+  obj.insert(QStringLiteral("id"), id);
+  obj.insert(QStringLiteral("name"), entry.value(QStringLiteral("name")).toString());
+  obj.insert(QStringLiteral("command"), entry.value(QStringLiteral("command")).toString());
+  obj.insert(QStringLiteral("enabled"), entry.value(QStringLiteral("enabled")).toBool());
+  const QString iconKey = entry.value(QStringLiteral("iconKey")).toString().trimmed();
+  obj.insert(QStringLiteral("iconKey"), iconKey.isEmpty() ? QStringLiteral("utilities-terminal") : iconKey);
+  obj.insert(QStringLiteral("matchRegex"), entry.value(QStringLiteral("matchRegex")).toString());
+  obj.insert(QStringLiteral("outputBehavior"), normalizeOutputBehavior(entry.value(QStringLiteral("outputBehavior")).toString()));
+  obj.insert(QStringLiteral("order"), entry.value(QStringLiteral("order")).toInt());
+
+  QFile f(m_customActionsDir + QLatin1Char('/') + id + QStringLiteral(".json"));
+  if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+    return false;
+  }
+  f.write(QJsonDocument(obj).toJson(QJsonDocument::Indented));
+  return true;
+}
+
+void AppSettings::removeCustomActionFile(const QString &id) const {
+  const QString trimmed = id.trimmed();
+  if (trimmed.isEmpty()) {
+    return;
+  }
+  QFile::remove(m_customActionsDir + QLatin1Char('/') + trimmed + QStringLiteral(".json"));
+}
+
+void AppSettings::openCustomActionsDir() const {
+  QDir().mkpath(m_customActionsDir);
+  QDesktopServices::openUrl(QUrl::fromLocalFile(m_customActionsDir));
 }
 
 QVariantList AppSettings::enabledCustomActions() const {
@@ -484,7 +653,12 @@ QVariantMap AppSettings::customActionById(const QString &id) const {
   return {};
 }
 
-void AppSettings::addCustomAction(const QString &name, const QString &command, bool enabled) {
+void AppSettings::addCustomAction(const QString &name,
+                                  const QString &command,
+                                  bool enabled,
+                                  const QString &iconKey,
+                                  const QString &matchRegex,
+                                  const QString &outputBehavior) {
   QVariantMap entry;
   entry.insert(QStringLiteral("id"), QUuid::createUuid().toString(QUuid::WithoutBraces));
   entry.insert(QStringLiteral("name"), name.trimmed().isEmpty()
@@ -492,28 +666,62 @@ void AppSettings::addCustomAction(const QString &name, const QString &command, b
                                          : name.trimmed());
   entry.insert(QStringLiteral("command"), command.trimmed());
   entry.insert(QStringLiteral("enabled"), enabled);
+  entry.insert(QStringLiteral("iconKey"), iconKey.trimmed().isEmpty() ? QStringLiteral("utilities-terminal") : iconKey.trimmed());
+  entry.insert(QStringLiteral("matchRegex"), matchRegex.trimmed());
+  entry.insert(QStringLiteral("outputBehavior"), normalizeOutputBehavior(outputBehavior));
+  entry.insert(QStringLiteral("order"), static_cast<int>(m_customActions.size()));
+  m_suppressWatcherReload = true;
   m_customActions.push_back(entry);
-  save();
+  writeCustomActionFile(entry);
+  m_suppressWatcherReload = false;
+  refreshCustomActionWatcher();
   Q_EMIT customActionsChanged();
 }
 
-void AppSettings::updateCustomAction(int index, const QString &name, const QString &command, bool enabled) {
+void AppSettings::updateCustomAction(int index,
+                                     const QString &name,
+                                     const QString &command,
+                                     bool enabled,
+                                     const QString &iconKey,
+                                     const QString &matchRegex,
+                                     const QString &outputBehavior,
+                                     bool updateMetadata) {
   if (index < 0 || index >= m_customActions.size()) {
     return;
   }
   QVariantMap entry = m_customActions.at(index).toMap();
   const QString cleanedName = name.trimmed();
   const QString cleanedCmd = command.trimmed();
+  const QString existingIcon = entry.value(QStringLiteral("iconKey")).toString().trimmed();
+  const QString nextIcon = updateMetadata
+    ? (iconKey.trimmed().isEmpty() ? QStringLiteral("utilities-terminal") : iconKey.trimmed())
+    : (existingIcon.isEmpty() ? QStringLiteral("utilities-terminal") : existingIcon);
+  const QString nextRegex = updateMetadata
+    ? matchRegex.trimmed()
+    : entry.value(QStringLiteral("matchRegex")).toString();
+  const QString nextBehavior = updateMetadata
+    ? normalizeOutputBehavior(outputBehavior)
+    : normalizeOutputBehavior(entry.value(QStringLiteral("outputBehavior")).toString());
+
   if (entry.value(QStringLiteral("name")).toString() == cleanedName
       && entry.value(QStringLiteral("command")).toString() == cleanedCmd
-      && entry.value(QStringLiteral("enabled")).toBool() == enabled) {
+      && entry.value(QStringLiteral("enabled")).toBool() == enabled
+      && entry.value(QStringLiteral("iconKey")).toString() == nextIcon
+      && entry.value(QStringLiteral("matchRegex")).toString() == nextRegex
+      && entry.value(QStringLiteral("outputBehavior")).toString() == nextBehavior) {
     return;
   }
   entry.insert(QStringLiteral("name"), cleanedName);
   entry.insert(QStringLiteral("command"), cleanedCmd);
   entry.insert(QStringLiteral("enabled"), enabled);
+  entry.insert(QStringLiteral("iconKey"), nextIcon);
+  entry.insert(QStringLiteral("matchRegex"), nextRegex);
+  entry.insert(QStringLiteral("outputBehavior"), nextBehavior);
+  m_suppressWatcherReload = true;
   m_customActions[index] = entry;
-  save();
+  writeCustomActionFile(entry);
+  m_suppressWatcherReload = false;
+  refreshCustomActionWatcher();
   Q_EMIT customActionsChanged();
 }
 
@@ -526,8 +734,10 @@ void AppSettings::setCustomActionEnabled(int index, bool enabled) {
     return;
   }
   entry.insert(QStringLiteral("enabled"), enabled);
+  m_suppressWatcherReload = true;
   m_customActions[index] = entry;
-  save();
+  writeCustomActionFile(entry);
+  m_suppressWatcherReload = false;
   Q_EMIT customActionsChanged();
 }
 
@@ -535,8 +745,12 @@ void AppSettings::removeCustomAction(int index) {
   if (index < 0 || index >= m_customActions.size()) {
     return;
   }
+  const QString id = m_customActions.at(index).toMap().value(QStringLiteral("id")).toString();
+  m_suppressWatcherReload = true;
   m_customActions.removeAt(index);
-  save();
+  removeCustomActionFile(id);
+  m_suppressWatcherReload = false;
+  refreshCustomActionWatcher();
   Q_EMIT customActionsChanged();
 }
 

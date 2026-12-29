@@ -432,6 +432,60 @@ private Q_SLOTS:
     }
   }
 
+  void testHardenedCustomActionsPort() {
+    // 1. Single-pass %F/%f expansion (literal %f inside a filename must NOT re-expand)
+    const QString expanded = ActionEngine::expandCommandTemplate(
+      QStringLiteral("echo %F -- %f"),
+      {QStringLiteral("'/tmp/a%fb.txt'"), QStringLiteral("'/tmp/c.txt'")}
+    );
+    QCOMPARE(expanded, QStringLiteral("echo '/tmp/a%fb.txt' '/tmp/c.txt' -- '/tmp/a%fb.txt'"));
+
+    QTemporaryDir workDir;
+    QVERIFY(workDir.isValid());
+    const QString rcPath = workDir.filePath(QStringLiteral("testrc"));
+    AppSettings settings(rcPath, false);
+
+    // 2. Per-file JSON storage + metadata (iconKey, matchRegex, outputBehavior)
+    settings.addCustomAction(
+      QStringLiteral("Env Check"),
+      QStringLiteral("printf '%s' \"$KDROPSHELF_FILE\""),
+      true,
+      QStringLiteral("security-high"),
+      QStringLiteral("\\.txt$"),
+      QStringLiteral("copy")
+    );
+    const QString id = settings.customActions().last().toMap().value(QStringLiteral("id")).toString();
+    QVERIFY(QFile::exists(settings.customActionsDir() + QLatin1Char('/') + id + QStringLiteral(".json")));
+
+    ShelfModel model(workDir.filePath(QStringLiteral("staging")));
+    const QString txtFile = workDir.filePath(QStringLiteral("note.txt"));
+    QFile f(txtFile);
+    QVERIFY(f.open(QIODevice::WriteOnly));
+    f.write("hi");
+    f.close();
+    QCOMPARE(model.addUrls({QUrl::fromLocalFile(txtFile)}), 1);
+
+    ActionEngine engine(&model, &settings);
+    QVERIFY(engine.customActionMatchesShelf(id));
+
+    const QVariantMap testRes = engine.testCustomAction(
+      QStringLiteral("\\.txt$"),
+      QStringLiteral("printf '%s' \"$KDROPSHELF_FILE\""),
+      txtFile
+    );
+    QVERIFY(testRes.value(QStringLiteral("ok")).toBool());
+    QVERIFY(testRes.value(QStringLiteral("regexValid")).toBool());
+    QVERIFY(testRes.value(QStringLiteral("regexMatched")).toBool());
+    QCOMPARE(testRes.value(QStringLiteral("stdout")).toString(), txtFile);
+
+    const QVariantMap badRegex = engine.testCustomAction(
+      QStringLiteral("[invalid"),
+      QStringLiteral("echo ok"),
+      txtFile
+    );
+    QVERIFY(!badRegex.value(QStringLiteral("regexValid")).toBool());
+  }
+
   void testCombineImagesToPdf() {
     QTemporaryDir workDir;
     QVERIFY(workDir.isValid());

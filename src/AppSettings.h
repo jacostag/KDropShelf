@@ -6,6 +6,8 @@
 #include <QVariantList>
 #include <QVariantMap>
 
+class QFileSystemWatcher;
+
 class AppSettings : public QObject {
   Q_OBJECT
 
@@ -47,6 +49,7 @@ class AppSettings : public QObject {
   Q_PROPERTY(QVariantList customActions READ customActions NOTIFY customActionsChanged)
   Q_PROPERTY(QVariantList enabledCustomActions READ enabledCustomActions NOTIFY customActionsChanged)
   Q_PROPERTY(bool hasEnabledCustomActions READ hasEnabledCustomActions NOTIFY customActionsChanged)
+  Q_PROPERTY(QString customActionsDir READ customActionsDir CONSTANT)
 
 public:
   explicit AppSettings(const QString &configName = QStringLiteral("kdropshelfrc"),
@@ -129,14 +132,23 @@ public:
   QVariantList customActions() const { return m_customActions; }
   QVariantList enabledCustomActions() const;
   bool hasEnabledCustomActions() const;
+  QString customActionsDir() const { return m_customActionsDir; }
+  Q_INVOKABLE void openCustomActionsDir() const;
   Q_INVOKABLE QVariantMap customActionById(const QString &id) const;
   Q_INVOKABLE void addCustomAction(const QString &name = QString(),
                                    const QString &command = QString(),
-                                   bool enabled = true);
+                                   bool enabled = true,
+                                   const QString &iconKey = QStringLiteral("utilities-terminal"),
+                                   const QString &matchRegex = QString(),
+                                   const QString &outputBehavior = QStringLiteral("auto"));
   Q_INVOKABLE void updateCustomAction(int index,
                                       const QString &name,
                                       const QString &command,
-                                      bool enabled);
+                                      bool enabled,
+                                      const QString &iconKey = QString(),
+                                      const QString &matchRegex = QString(),
+                                      const QString &outputBehavior = QString(),
+                                      bool updateMetadata = false);
   Q_INVOKABLE void setCustomActionEnabled(int index, bool enabled);
   Q_INVOKABLE void removeCustomAction(int index);
 
@@ -180,9 +192,18 @@ private:
   bool isXdgAutostartEnabled() const;
   bool writeXdgAutostartFile() const;
   void removeXdgAutostartFile() const;
+  void loadCustomActions();
+  void reloadCustomActionsFromDisk();
+  void refreshCustomActionWatcher();
+  bool writeCustomActionFile(const QVariantMap &entry) const;
+  void removeCustomActionFile(const QString &id) const;
   static QVariantList defaultCustomActions();
+  static QString normalizeOutputBehavior(const QString &behavior);
 
   KSharedConfig::Ptr m_config;
+  QString m_customActionsDir;
+  QFileSystemWatcher *m_actionsWatcher = nullptr;
+  bool m_suppressWatcherReload = false;
   bool m_syncKWinOnSave = true;
   QString m_autostartDirOverride;
   bool m_forceXdgAutostartForTesting = false;

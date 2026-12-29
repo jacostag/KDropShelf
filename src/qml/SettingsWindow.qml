@@ -433,7 +433,7 @@ Kirigami.ApplicationWindow {
             wrapMode: Text.WordWrap
             font.pixelSize: 11
             color: Kirigami.Theme.disabledTextColor
-            text: qsTr("Enable actions to show them in the shelf's Custom Actions menu. Use %F for all staged paths or %f for the first path; http(s):// stdout URLs are copied to clipboard automatically.")
+            text: qsTr("Each custom action is stored as JSON in ~/.config/kdropshelf/actions/ (hot-reloaded). Use %F/%f (escaped) or $KDROPSHELF_FILES / $KDROPSHELF_FILE.")
           }
 
           Repeater {
@@ -442,6 +442,8 @@ Kirigami.ApplicationWindow {
             delegate: Rectangle {
               required property var modelData
               required property int index
+              property bool showTest: false
+              property var testResult: null
 
               Layout.fillWidth: true
               implicitHeight: actionCardCol.implicitHeight + 16
@@ -449,6 +451,31 @@ Kirigami.ApplicationWindow {
               color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.04)
               border.width: 1
               border.color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.14)
+
+              readonly property var iconChoices: [
+                "utilities-terminal", "cloud-upload", "image-x-generic",
+                "document-edit", "security-high", "archive-insert",
+                "edit-copy", "system-file-manager", "globe", "code-context"
+              ]
+              readonly property var behaviorChoices: [
+                { label: qsTr("Auto (copy URLs, toast text)"), value: "auto" },
+                { label: qsTr("Copy stdout"), value: "copy" },
+                { label: qsTr("Notify stdout"), value: "notify" },
+                { label: qsTr("None (completion toast)"), value: "none" }
+              ]
+
+              function saveCard() {
+                appSettings.updateCustomAction(
+                  index,
+                  actionNameField.text,
+                  actionCmdField.text,
+                  actionEnabledBox.checked,
+                  iconCombo.currentText,
+                  actionRegexField.text,
+                  behaviorChoices[Math.max(0, behaviorCombo.currentIndex)].value,
+                  true
+                )
+              }
 
               ColumnLayout {
                 id: actionCardCol
@@ -473,7 +500,17 @@ Kirigami.ApplicationWindow {
                     Layout.fillWidth: true
                     text: modelData.name
                     placeholderText: qsTr("Action name (e.g. Upload to 0x0.st)")
-                    onEditingFinished: appSettings.updateCustomAction(index, text, actionCmdField.text, actionEnabledBox.checked)
+                    onEditingFinished: saveCard()
+                  }
+
+                  QQC2.ToolButton {
+                    icon.name: "run-build"
+                    display: QQC2.AbstractButton.IconOnly
+                    checkable: true
+                    checked: showTest
+                    QQC2.ToolTip.visible: hovered
+                    QQC2.ToolTip.text: qsTr("Test regex & command")
+                    onClicked: showTest = !showTest
                   }
 
                   QQC2.ToolButton {
@@ -491,16 +528,99 @@ Kirigami.ApplicationWindow {
                   text: modelData.command
                   font.family: "monospace"
                   placeholderText: qsTr("Shell command (e.g. curl -sF file=@%f https://0x0.st)")
-                  onEditingFinished: appSettings.updateCustomAction(index, actionNameField.text, text, actionEnabledBox.checked)
+                  onEditingFinished: saveCard()
+                }
+
+                RowLayout {
+                  Layout.fillWidth: true
+                  spacing: 6
+
+                  QQC2.ComboBox {
+                    id: iconCombo
+                    Layout.preferredWidth: 165
+                    model: iconChoices
+                    currentIndex: Math.max(0, iconChoices.indexOf(modelData.iconKey || "utilities-terminal"))
+                    onActivated: saveCard()
+                  }
+
+                  QQC2.ComboBox {
+                    id: behaviorCombo
+                    Layout.preferredWidth: 195
+                    textRole: "label"
+                    model: behaviorChoices
+                    currentIndex: {
+                      const b = modelData.outputBehavior || "auto"
+                      for (let i = 0; i < behaviorChoices.length; ++i) {
+                        if (behaviorChoices[i].value === b) return i
+                      }
+                      return 0
+                    }
+                    onActivated: saveCard()
+                  }
+
+                  QQC2.TextField {
+                    id: actionRegexField
+                    Layout.fillWidth: true
+                    text: modelData.matchRegex || ""
+                    font.family: "monospace"
+                    placeholderText: qsTr("Optional regex (name / MIME)")
+                    onEditingFinished: saveCard()
+                  }
+                }
+
+                RowLayout {
+                  visible: showTest
+                  Layout.fillWidth: true
+                  spacing: 6
+
+                  QQC2.TextField {
+                    id: samplePathField
+                    Layout.fillWidth: true
+                    placeholderText: qsTr("Sample path (e.g. /tmp/photo.png)")
+                    text: "/tmp/sample.txt"
+                  }
+
+                  QQC2.Button {
+                    text: qsTr("Test")
+                    icon.name: "media-playback-start"
+                    onClicked: testResult = actionEngine.testCustomAction(actionRegexField.text, actionCmdField.text, samplePathField.text)
+                  }
+                }
+
+                QQC2.Label {
+                  visible: showTest && testResult !== null
+                  Layout.fillWidth: true
+                  wrapMode: Text.WordWrap
+                  font.family: "monospace"
+                  font.pixelSize: 11
+                  color: (testResult && testResult.ok && testResult.regexValid) ? Kirigami.Theme.positiveTextColor : Kirigami.Theme.negativeTextColor
+                  text: {
+                    if (!testResult) return ""
+                    if (!testResult.regexValid) return qsTr("Invalid regex")
+                    const m = testResult.regexMatched ? qsTr("matched") : qsTr("no match")
+                    const body = testResult.ok ? (testResult.stdout || qsTr("(empty stdout)")) : (testResult.stderr || qsTr("failed"))
+                    return qsTr("Regex: %1 | %2").arg(m, body)
+                  }
                 }
               }
             }
           }
 
-          QQC2.Button {
-            text: qsTr("Add Custom Action")
-            icon.name: "list-add"
-            onClicked: appSettings.addCustomAction("", "", true)
+          RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+
+            QQC2.Button {
+              text: qsTr("Add Custom Action")
+              icon.name: "list-add"
+              onClicked: appSettings.addCustomAction("", "", true)
+            }
+
+            QQC2.Button {
+              text: qsTr("Open Folder")
+              icon.name: "folder-open"
+              onClicked: appSettings.openCustomActionsDir()
+            }
           }
 
           Item {

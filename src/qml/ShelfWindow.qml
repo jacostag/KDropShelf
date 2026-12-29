@@ -245,7 +245,8 @@ Window {
       delegate: QQC2.MenuItem {
         required property var modelData
         text: modelData.name
-        icon.name: "utilities-terminal"
+        icon.name: modelData.iconKey || "utilities-terminal"
+        enabled: shelfWindow.actions.customActionMatchesShelf(modelData.id)
         onTriggered: shelfWindow.actions.runCustomActionById(modelData.id)
       }
       onObjectAdded: function(index, object) { customActionsMenu.insertItem(index, object) }
