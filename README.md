@@ -218,11 +218,39 @@ systemctl --user enable --now kdropshelf
 
 Press **`Meta+Shift+D`**, press **`Meta+Shift+V`** to stage clipboard contents, shake your cursor rapidly, drag files to a screen edge, or click the **KDropShelf** panel widget / tray icon.
 
+## IPC & CLI Control
+
+KDropShelf exposes both CLI subcommands (forwarding to the running instance and failing fast with exit code `1` if not running or disabled) and a Session D-Bus control API.
+
+| Command | Description |
+| :--- | :--- |
+| `kdropshelf toggle\|show\|hide [--shelf <id>]` | Toggle, show, or hide a shelf |
+| `kdropshelf add <uri...> [--shelf <id>]` | Stage files or URIs |
+| `kdropshelf add-text <text> [--shelf <id>]` | Stage a plain-text snippet |
+| `kdropshelf list [--shelf <id>] [--json]` | List staged items |
+| `kdropshelf remove <index\|id> [--shelf <id>]` | Remove an item by index or ID |
+| `kdropshelf clear\|undo [--shelf <id>]` | Clear a shelf or undo last removal |
+| `kdropshelf pin [on\|off] [--shelf <id>]` | Pin or unpin a shelf |
+| `kdropshelf pause [on\|off\|toggle]` | Pause or resume triggers |
+| `kdropshelf shelves [--json]` / `status [--json]` | Inspect shelves and app state |
+| `kdropshelf new-shelf [title]` / `reload-config` | Spawn a shelf or reload `kdropshelfrc` |
+
+```bash
+kdropshelf add ~/report.pdf --shelf 0
+kdropshelf list --json
+qdbus6 org.kde.kdropshelf /Control org.kde.kdropshelf.Control.ListShelvesJson
+```
+
+The `/Control` object (`org.kde.kdropshelf.Control`) provides `Show`, `Hide`, `Toggle`, `NewShelf`, `AddUris`, `AddText`, `ListItemsJson`, `ListShelvesJson`, `RemoveAt`, `RemoveById`, `Clear`, `Undo`, `SetPinned`, `SetTriggersPaused`, `ToggleTriggersPaused`, `ReloadConfig`, and `StatusJson`. The legacy `/Shelf` (`org.kde.kdropshelf.Shelf`) interface remains unchanged for backwards compatibility.
+
+> [!WARNING]
+> Disabling **IPC** in Settings unregisters the entire `org.kde.kdropshelf` Session D-Bus service. KWin cursor-shake/tracking triggers, the Plasma 6 panel widget, and CLI/D-Bus commands will stop working until IPC is re-enabled.
+
 ## Documentation
 
 - **[Custom Actions](docs/CUSTOM_ACTIONS.md)** — Per-file JSON actions under `~/.config/kdropshelf/actions/` with regex matching and live reload
 - **[Keybindings & Gestures](docs/KEYBINDINGS.md)** — Global hotkeys, keyboard navigation, and drag modifiers
-- **[CLI & D-Bus Control](docs/CLI_DBUS.md)** — Scripting flags (`--add-text`, `--toggle`, etc.) and Session D-Bus API
+- **[CLI & D-Bus Control](docs/CLI_DBUS.md)** — CLI subcommands, legacy flags, and Session D-Bus API (`/Shelf` and `/Control`)
 - **[Changelog](CHANGELOG.md)** — Plain-English release history
 
 ## Troubleshooting

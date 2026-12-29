@@ -54,6 +54,7 @@ AppSettings::AppSettings(const QString &configName, bool syncKWinOnSave, QObject
 void AppSettings::load() {
   const KConfigGroup general = m_config->group(QStringLiteral("General"));
   m_onboardingDismissed = general.readEntry(QStringLiteral("OnboardingDismissed"), false);
+  m_enableIpc = general.readEntry(QStringLiteral("EnableIpc"), true);
 
   const KConfigGroup triggers = m_config->group(QStringLiteral("Triggers"));
   m_enableGlobalShortcut = triggers.readEntry(QStringLiteral("EnableGlobalShortcut"), true);
@@ -98,6 +99,7 @@ void AppSettings::load() {
 void AppSettings::save() {
   KConfigGroup general = m_config->group(QStringLiteral("General"));
   general.writeEntry(QStringLiteral("OnboardingDismissed"), m_onboardingDismissed);
+  general.writeEntry(QStringLiteral("EnableIpc"), m_enableIpc);
 
   KConfigGroup triggers = m_config->group(QStringLiteral("Triggers"));
   triggers.writeEntry(QStringLiteral("EnableGlobalShortcut"), m_enableGlobalShortcut);
@@ -335,6 +337,15 @@ void AppSettings::setOnboardingDismissed(bool value) {
   m_onboardingDismissed = value;
   save();
   Q_EMIT onboardingDismissedChanged();
+}
+
+void AppSettings::setEnableIpc(bool value) {
+  if (m_enableIpc == value) {
+    return;
+  }
+  m_enableIpc = value;
+  save();
+  Q_EMIT enableIpcChanged();
 }
 
 void AppSettings::setDefaultArchiveFormat(const QString &value) {
@@ -755,6 +766,7 @@ void AppSettings::removeCustomAction(int index) {
 }
 
 void AppSettings::resetDefaults() {
+  setEnableIpc(true);
   setEnableGlobalShortcut(true);
   setAutoSummonOnClipboard(false);
   setEnableCursorShake(true);
@@ -780,6 +792,66 @@ void AppSettings::resetDefaults() {
   setKdeConnectMode(QStringLiteral("picker"));
   m_customActions = defaultCustomActions();
   save();
+  Q_EMIT customActionsChanged();
+}
+
+void AppSettings::reload() {
+  const bool oldOnboarding = m_onboardingDismissed;
+  const bool oldEnableIpc = m_enableIpc;
+  const bool oldShortcut = m_enableGlobalShortcut;
+  const bool oldClipboard = m_autoSummonOnClipboard;
+  const bool oldShake = m_enableCursorShake;
+  const int oldShakeRev = m_shakeReversals;
+  const int oldShakeWin = m_shakeWindowMs;
+  const int oldShakeDist = m_shakeMinDistancePx;
+  const bool oldEdge = m_enableEdgeZone;
+  const QString oldAnchor = m_edgeAnchor;
+  const int oldStrip = m_edgeStripWidthPx;
+  const int oldDwell = m_edgeHoverDwellMs;
+  const bool oldSpawn = m_spawnNearCursor;
+  const QString oldDrag = m_defaultDragAction;
+  const bool oldAutoClear = m_autoClearAfterDragOut;
+  const bool oldAutoHide = m_autoHideAfterDragOut;
+  const bool oldPersist = m_persistSession;
+  const bool oldBlur = m_enableBlur;
+  const bool oldPinned = m_pinned;
+  const QString oldArchive = m_defaultArchiveFormat;
+  const QString oldArchiveDir = m_archiveOutputDir;
+  const int oldZstd = m_zstdCompressionLevel;
+  const QString oldPathFmt = m_pathCopyFormat;
+  const QString oldKdeConnect = m_kdeConnectMode;
+
+  m_config->reparseConfiguration();
+  load();
+
+  bool kwinDirty = false;
+  bool edgeDirty = false;
+  if (m_onboardingDismissed != oldOnboarding) Q_EMIT onboardingDismissedChanged();
+  if (m_enableIpc != oldEnableIpc) Q_EMIT enableIpcChanged();
+  if (m_enableGlobalShortcut != oldShortcut) Q_EMIT enableGlobalShortcutChanged();
+  if (m_autoSummonOnClipboard != oldClipboard) Q_EMIT autoSummonOnClipboardChanged();
+  if (m_enableCursorShake != oldShake) { kwinDirty = true; Q_EMIT enableCursorShakeChanged(); }
+  if (m_shakeReversals != oldShakeRev) { kwinDirty = true; Q_EMIT shakeReversalsChanged(); }
+  if (m_shakeWindowMs != oldShakeWin) { kwinDirty = true; Q_EMIT shakeWindowMsChanged(); }
+  if (m_shakeMinDistancePx != oldShakeDist) { kwinDirty = true; Q_EMIT shakeMinDistancePxChanged(); }
+  if (m_enableEdgeZone != oldEdge) { edgeDirty = true; Q_EMIT enableEdgeZoneChanged(); }
+  if (m_edgeAnchor != oldAnchor) { edgeDirty = true; Q_EMIT edgeAnchorChanged(); }
+  if (m_edgeStripWidthPx != oldStrip) { edgeDirty = true; Q_EMIT edgeStripWidthPxChanged(); }
+  if (m_edgeHoverDwellMs != oldDwell) { edgeDirty = true; Q_EMIT edgeHoverDwellMsChanged(); }
+  if (m_spawnNearCursor != oldSpawn) { kwinDirty = true; Q_EMIT spawnNearCursorChanged(); }
+  if (m_defaultDragAction != oldDrag) Q_EMIT defaultDragActionChanged();
+  if (m_autoClearAfterDragOut != oldAutoClear) Q_EMIT autoClearAfterDragOutChanged();
+  if (m_autoHideAfterDragOut != oldAutoHide) Q_EMIT autoHideAfterDragOutChanged();
+  if (m_persistSession != oldPersist) Q_EMIT persistSessionChanged();
+  if (m_enableBlur != oldBlur) Q_EMIT enableBlurChanged();
+  if (m_pinned != oldPinned) Q_EMIT pinnedChanged();
+  if (m_defaultArchiveFormat != oldArchive) Q_EMIT defaultArchiveFormatChanged();
+  if (m_archiveOutputDir != oldArchiveDir) Q_EMIT archiveOutputDirChanged();
+  if (m_zstdCompressionLevel != oldZstd) Q_EMIT zstdCompressionLevelChanged();
+  if (m_pathCopyFormat != oldPathFmt) Q_EMIT pathCopyFormatChanged();
+  if (m_kdeConnectMode != oldKdeConnect) Q_EMIT kdeConnectModeChanged();
+  if (edgeDirty) Q_EMIT edgeConfigChanged();
+  if (kwinDirty) syncKWinShakeConfig();
   Q_EMIT customActionsChanged();
 }
 

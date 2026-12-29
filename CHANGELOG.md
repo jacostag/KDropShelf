@@ -2,6 +2,12 @@
 
 All notable changes to **KDropShelf** are documented in this file.
 
+## [Unreleased]
+
+- **Expanded IPC & CLI controls**: Added a new Session D-Bus `/Control` (`org.kde.kdropshelf.Control`) interface with multi-shelf targeting, item listing/removal/undo, pinning, trigger pause, and `ReloadConfig()`, while keeping `/Shelf` unchanged for backwards compatibility.
+- **CLI subcommands**: Added `toggle`, `show`, `hide`, `add`, `add-text`, `list`, `remove`, `clear`, `undo`, `pin`, `pause`, `shelves`, `status`, `new-shelf`, and `reload-config` with `--shelf <id>` and `--json` support. Existing `--flags` continue to work, and subcommands fail fast if KDropShelf is not running or IPC is disabled.
+- **IPC toggle & warning**: Added an **Enable D-Bus IPC and CLI control** checkbox in Settings with an inline warning that disabling it unregisters `org.kde.kdropshelf` (stopping KWin cursor triggers, the Plasma widget, and CLI/D-Bus commands until re-enabled).
+
 ## [v0.3.0] - 2026-12-29
 
 - **Per-file custom actions**: Each custom action is now saved in its own JSON file under `~/.config/kdropshelf/actions/` with automatic hot-reload and an **Open Folder** button in Settings.

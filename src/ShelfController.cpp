@@ -599,6 +599,27 @@ ShelfModel *ShelfController::modelForShelf(int shelfId) const {
   return nullptr;
 }
 
+QVector<int> ShelfController::shelfIds() const {
+  QVector<int> ids;
+  ids.reserve(static_cast<qsizetype>(m_shelves.size()));
+  for (const auto &slot : m_shelves) {
+    if (slot) {
+      ids.append(slot->id);
+    }
+  }
+  return ids;
+}
+
+bool ShelfController::isShelfVisible(int shelfId) const {
+  const ShelfSlot *slot = findShelf(shelfId);
+  return slot && slot->window && slot->window->isVisible();
+}
+
+bool ShelfController::isShelfPinned(int shelfId) const {
+  const ShelfSlot *slot = findShelf(shelfId);
+  return slot && slot->pinned;
+}
+
 int ShelfController::createShelf(const QString &title, int sourceShelfId) {
   const int newId = m_nextShelfId++;
   const QString resolvedTitle = title.trimmed().isEmpty()
@@ -1053,11 +1074,36 @@ void ShelfController::hideShelf() {
   hideShelfFor(0);
 }
 
+void ShelfController::showShelfFor(int shelfId, bool activate) {
+  if (shelfId == 0) {
+    showShelf(activate);
+    return;
+  }
+  ShelfSlot *slot = findShelf(shelfId);
+  if (!slot || !slot->window) {
+    return;
+  }
+  QScreen *screen = slot->currentScreen ? slot->currentScreen.data() : QGuiApplication::primaryScreen();
+  showSlotAt(slot, slot->currentMargins, screen, activate);
+}
+
 void ShelfController::hideShelfFor(int shelfId) {
   if (ShelfSlot *slot = findShelf(shelfId)) {
     if (slot->window && slot->window->isVisible()) {
       slot->window->hide();
     }
+  }
+}
+
+void ShelfController::toggleShelfFor(int shelfId) {
+  if (shelfId == 0) {
+    toggleShelf();
+    return;
+  }
+  if (isShelfVisible(shelfId)) {
+    hideShelfFor(shelfId);
+  } else {
+    showShelfFor(shelfId);
   }
 }
 

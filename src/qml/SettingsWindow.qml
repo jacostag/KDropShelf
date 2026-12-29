@@ -95,6 +95,20 @@ Kirigami.ApplicationWindow {
             onToggled: appSettings.autostart = checked
           }
 
+          QQC2.CheckBox {
+            Kirigami.FormData.label: qsTr("IPC:")
+            text: qsTr("Enable D-Bus IPC and CLI control")
+            checked: appSettings.enableIpc
+            onToggled: appSettings.enableIpc = checked
+          }
+
+          Kirigami.InlineMessage {
+            Layout.fillWidth: true
+            type: Kirigami.MessageType.Warning
+            visible: !appSettings.enableIpc
+            text: qsTr("Disabling IPC unregisters the org.kde.kdropshelf D-Bus service. KWin cursor-shake/tracking triggers, the Plasma widget, and CLI commands will stop working until IPC is re-enabled.")
+          }
+
           RowLayout {
             Kirigami.FormData.label: qsTr("Updates:")
             spacing: 8

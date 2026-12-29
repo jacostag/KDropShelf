@@ -53,6 +53,9 @@ public:
   QMargins currentMargins(int shelfId = 0) const;
   bool hasCustomPosition(int shelfId = 0) const;
   QString shelfTitle(int shelfId = 0) const;
+  QVector<int> shelfIds() const;
+  bool isShelfVisible(int shelfId = 0) const;
+  bool isShelfPinned(int shelfId = 0) const;
   ShelfModel *modelForShelf(int shelfId = 0) const;
 
   Q_INVOKABLE int createShelf(const QString &title = QString(), int sourceShelfId = 0);
@@ -64,9 +67,11 @@ public:
   Q_INVOKABLE void updateCursorPos(int globalX, int globalY);
   Q_INVOKABLE void summonAtEdge(int localX, int localY);
   Q_INVOKABLE void showShelf(bool activate = true);
+  Q_INVOKABLE void showShelfFor(int shelfId, bool activate = true);
   Q_INVOKABLE void hideShelf();
   Q_INVOKABLE void hideShelfFor(int shelfId);
   Q_INVOKABLE void toggleShelf();
+  Q_INVOKABLE void toggleShelfFor(int shelfId);
 
   Q_INVOKABLE void beginWindowDragFor(int shelfId);
   Q_INVOKABLE void moveByFor(int shelfId, int dx, int dy);
