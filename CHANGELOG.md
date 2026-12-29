@@ -2,6 +2,12 @@
 
 All notable changes to **KDropShelf** are documented in this file.
 
+## [v0.3.0] - 2026-12-29
+
+- **Per-file custom actions**: Each custom action is now saved in its own JSON file under `~/.config/kdropshelf/actions/` with automatic hot-reload and an **Open Folder** button in Settings.
+- **Safer, richer custom commands**: Added an icon picker, output behavior options (`auto`, `copy`, `notify`, `none`), regex file matching, `$KDROPSHELF_FILE` / `$KDROPSHELF_FILES` environment variables, a 30-second command timeout, and an expandable **Test** panel in Settings.
+- **Broader packaging & docs**: Added automated AppImage, Nix flake, and AUR packaging workflows, along with updated guides for XDG Autostart, CLI/D-Bus, custom actions, and keybindings.
+
 ## [v0.2.0] - 2026-12-27
 
 - **Real thumbnails in the stacked deck**: Staged items now show real image thumbnails and file icons right on the fanned cards, and a single-item shelf shows its name. Click anywhere on the deck to expand the list.
@@ -82,6 +88,7 @@ All notable changes to **KDropShelf** are documented in this file.
 - Three summoning triggers (`Meta+Shift+D`, KWin 6 cursor-shake, `LayerShellQt` screen-edge hot-strip) plus Plasma system tray, CLI, D-Bus service, and Dolphin *"Send to KDropShelf"* service menu.
 - Quick Actions: native Wayland `QDrag`, async `.tar.zst` / `.zip` Quick Archive, Copy Paths (`newline` / `quoted` / `uri`), Paste from Clipboard, and KDE Connect sharing.
 
+[v0.3.0]: https://github.com/jacostag/KDropShelf/compare/v0.2.0...v0.3.0
 [v0.2.0]: https://github.com/jacostag/KDropShelf/compare/v0.1.5...v0.2.0
 [v0.1.5]: https://github.com/jacostag/KDropShelf/compare/v0.1.4...v0.1.5
 [v0.1.4]: https://github.com/jacostag/KDropShelf/compare/v0.1.3...v0.1.4

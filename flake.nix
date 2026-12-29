@@ -20,7 +20,7 @@
         {
           kdropshelf = pkgs.stdenv.mkDerivation {
             pname = "kdropshelf";
-            version = "0.2.0";
+            version = "0.3.0";
             src = self;
 
             nativeBuildInputs = with pkgs; [
