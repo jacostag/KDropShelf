@@ -57,7 +57,7 @@ KDropShelf is inspired by **Dropover**, built from scratch for KDE Plasma 6 Wayl
 | Clipboard staging | Yes (`Meta+Shift+V`) | Yes |
 | Built-in tools | Quick Look (`Space`), image tools (PDF/convert/shrink/EXIF), batch rename, `.tar.zst`/`.zip` | Quick Look, image resize/convert, OCR, ZIP, Instant Actions |
 | Sharing | Temporary LAN HTTP + QR code, KDE Connect | Dropover Cloud, third-party clouds (iCloud, Dropbox, Drive, S3, Imgur), AirDrop |
-| Automation | Custom shell actions, CLI & Session D-Bus API | macOS Shortcuts, custom scripts, Raycast/Alfred |
+| Automation | JSON custom actions (`~/.config/kdropshelf/actions/`), CLI & Session D-Bus API | macOS Shortcuts, custom scripts, Raycast/Alfred |
 
 ## Screenshots
 
@@ -73,7 +73,7 @@ KDropShelf is inspired by **Dropover**, built from scratch for KDE Plasma 6 Wayl
 
 - **Native Plasma 6 Summoning:** `Meta+Shift+D` toggle, `Meta+Shift+V` clipboard-to-shelf (`KGlobalAccel`), KWin 6 cursor shake, `LayerShellQt` screen-edge hot-strip with animated dwell glow, Plasma 6 panel widget (live item badge + paused state), and system tray with one-click pause/resume.
 - **Multi-Shelf & Multi-Select:** Independent named floating shelves, fanned thumbnail deck view, `Ctrl`/`Shift` multi-select, inline snippet editing, drag-out **Copy / Move** toggle pill, 1-step Undo (`Ctrl+Z` + toast), and optional session persistence.
-- **Quick Tools Built In:** Inline Quick Look (`Space`) for images, text/code, and PDFs; Combine Images to PDF, Convert (PNG/JPEG/WebP), Shrink for Chat, Strip EXIF; Batch Rename; async `.tar.zst` / `.zip` Archive; temporary LAN HTTP Share with QR code; KDE Connect Share; Dolphin service menu; and unlimited [Custom Actions](docs/CUSTOM_ACTIONS.md).
+- **Quick Tools Built In:** Inline Quick Look (`Space`) for images, text/code, and PDFs; Combine Images to PDF, Convert (PNG/JPEG/WebP), Shrink for Chat, Strip EXIF; Batch Rename; async `.tar.zst` / `.zip` Archive; temporary LAN HTTP Share with QR code; KDE Connect Share; Dolphin service menu; and per-file JSON [Custom Actions](docs/CUSTOM_ACTIONS.md).
 - **Lightweight & Clean:** Pure C++20 / Qt 6 / Kirigami 6 with stripped LTO release builds and software-rendered QML card surfaces (~70% lower idle RAM).
 
 ## Install
@@ -220,7 +220,7 @@ Press **`Meta+Shift+D`**, press **`Meta+Shift+V`** to stage clipboard contents, 
 
 ## Documentation
 
-- **[Custom Actions](docs/CUSTOM_ACTIONS.md)** — Run shell scripts on staged items (`%F`, `%f`, auto-copy URLs)
+- **[Custom Actions](docs/CUSTOM_ACTIONS.md)** — Per-file JSON actions under `~/.config/kdropshelf/actions/` with regex matching and live reload
 - **[Keybindings & Gestures](docs/KEYBINDINGS.md)** — Global hotkeys, keyboard navigation, and drag modifiers
 - **[CLI & D-Bus Control](docs/CLI_DBUS.md)** — Scripting flags (`--add-text`, `--toggle`, etc.) and Session D-Bus API
 - **[Changelog](CHANGELOG.md)** — Plain-English release history
