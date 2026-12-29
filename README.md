@@ -44,20 +44,20 @@ Dragging files across workspaces, maximized windows, or monitors on Linux is awk
 | Electron / cross-platform tools | No | Limited | Limited | High RAM, broken LayerShell positioning |
 | **KDropShelf** | **Yes (`C++20` / `Qt 6`)** | **Yes** | **Yes** | Frosted Breeze blur, tiny RAM footprint |
 
-### Comparison with Dropover (macOS)
+### KDropShelf vs. Dropover (macOS)
 
-KDropShelf is inspired by **[Dropover](https://dropoverapp.com/)**, bringing the same temporary floating shelf workflow natively to KDE Plasma 6 Wayland.
+KDropShelf is inspired by **Dropover**, built from scratch for KDE Plasma 6 Wayland.
 
-| Feature | KDropShelf | [Dropover](https://dropoverapp.com/) |
+| Feature | KDropShelf | Dropover |
 | :--- | :--- | :--- |
-| **Platform** | Linux (KDE Plasma 6 Wayland) | macOS |
-| **Price & License** | Free & open source (`GPL-3.0-or-later`) | Free trial; one-time Pro purchase (Mac App Store) |
-| **Summoning** | Cursor shake, hot-edge dwell, `Meta+Shift+D`, `Meta+Shift+V`, tray, panel widget | Cursor shake, MacBook notch drop, hotkey, menu bar icon, widgets |
-| **Shelf Workflow** | Multiple named shelves, fanned thumbnail deck, multi-select, Copy/Move toggle, 1-step Undo | Multiple named/color-coded shelves, pinned shelves, dock to screen edge |
-| **Quick Look & Tools** | Inline preview (`Space`), Combine to PDF, Convert/Shrink/Strip EXIF, Batch Rename, `.tar.zst`/`.zip` archive | Quick Look, image resize/convert, OCR text extraction, ZIP archive |
-| **Sharing** | Temporary LAN HTTP Share with QR code, KDE Connect | AirDrop, Mail/Messages, Dropover Cloud, iCloud, Dropbox, Drive, S3, Imgur |
-| **Automation** | Per-file JSON custom scripts (`$KDROPSHELF_FILE(S)`), CLI & Session D-Bus | macOS Shortcuts, Instant Actions, custom scripts, Alfred/Raycast |
-| **Watched Folders** | — (Dolphin *"Send to KDropShelf"* menu instead) | Yes (auto-creates shelves for Downloads/screenshots) |
+| Platform | KDE Plasma 6 Wayland (Linux) | macOS |
+| License & price | Free & open source (`GPL-3.0-or-later`) | Proprietary (free trial, paid Pro one-time purchase) |
+| Summon triggers | Cursor shake, hot-edge strip, global hotkeys, panel widget, tray | Cursor shake, hotkey, notch trigger |
+| Shelf management | Named shelves, deck/list view, multi-select, Copy/Move toggle, Undo | Named/color-coded shelves, pinned & recent shelves, Watch Folders |
+| Clipboard staging | Yes (`Meta+Shift+V`) | Yes |
+| Built-in tools | Quick Look (`Space`), image tools (PDF/convert/shrink/EXIF), batch rename, `.tar.zst`/`.zip` | Quick Look, image resize/convert, OCR, ZIP, Instant Actions |
+| Sharing | Temporary LAN HTTP + QR code, KDE Connect | Dropover Cloud, third-party clouds (iCloud, Dropbox, Drive, S3, Imgur), AirDrop |
+| Automation | Custom shell actions, CLI & Session D-Bus API | macOS Shortcuts, custom scripts, Raycast/Alfred |
 
 ## Screenshots
 
@@ -89,7 +89,7 @@ chmod +x kdropshelf-*-x86_64.AppImage
 
 > **Note:** AppImage runs cleanly as a standalone binary. For the KWin 6 cursor-shake script, Dolphin service menu, and Plasma 6 panel widget, prefer your distro package below or install from the tarball bundle.
 
-### Nix Flake (`x86_64-linux` & `aarch64-linux`)
+### Nix / NixOS (Flake, `x86_64-linux` & `aarch64-linux`)
 
 Install permanently into your Nix profile:
 
@@ -112,6 +112,21 @@ nix develop github:jacostag/KDropShelf
 ```
 
 Pin a specific release tag with `github:jacostag/KDropShelf/v0.3.0`.
+
+<details>
+<summary><strong>NixOS declarative flake configuration</strong></summary>
+
+```nix
+# flake.nix
+inputs.kdropshelf.url = "github:jacostag/KDropShelf";
+
+# Pass inputs via specialArgs, then in configuration.nix:
+environment.systemPackages = [
+  inputs.kdropshelf.packages.${pkgs.system}.default
+];
+```
+
+</details>
 
 ### Arch Linux / AUR
 
