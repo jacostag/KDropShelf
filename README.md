@@ -44,6 +44,21 @@ Dragging files across workspaces, maximized windows, or monitors on Linux is awk
 | Electron / cross-platform tools | No | Limited | Limited | High RAM, broken LayerShell positioning |
 | **KDropShelf** | **Yes (`C++20` / `Qt 6`)** | **Yes** | **Yes** | Frosted Breeze blur, tiny RAM footprint |
 
+### Comparison with Dropover (macOS)
+
+KDropShelf is inspired by **[Dropover](https://dropoverapp.com/)**, bringing the same temporary floating shelf workflow natively to KDE Plasma 6 Wayland.
+
+| Feature | KDropShelf | [Dropover](https://dropoverapp.com/) |
+| :--- | :--- | :--- |
+| **Platform** | Linux (KDE Plasma 6 Wayland) | macOS |
+| **Price & License** | Free & open source (`GPL-3.0-or-later`) | Free trial; one-time Pro purchase (Mac App Store) |
+| **Summoning** | Cursor shake, hot-edge dwell, `Meta+Shift+D`, `Meta+Shift+V`, tray, panel widget | Cursor shake, MacBook notch drop, hotkey, menu bar icon, widgets |
+| **Shelf Workflow** | Multiple named shelves, fanned thumbnail deck, multi-select, Copy/Move toggle, 1-step Undo | Multiple named/color-coded shelves, pinned shelves, dock to screen edge |
+| **Quick Look & Tools** | Inline preview (`Space`), Combine to PDF, Convert/Shrink/Strip EXIF, Batch Rename, `.tar.zst`/`.zip` archive | Quick Look, image resize/convert, OCR text extraction, ZIP archive |
+| **Sharing** | Temporary LAN HTTP Share with QR code, KDE Connect | AirDrop, Mail/Messages, Dropover Cloud, iCloud, Dropbox, Drive, S3, Imgur |
+| **Automation** | Per-file JSON custom scripts (`$KDROPSHELF_FILE(S)`), CLI & Session D-Bus | macOS Shortcuts, Instant Actions, custom scripts, Alfred/Raycast |
+| **Watched Folders** | — (Dolphin *"Send to KDropShelf"* menu instead) | Yes (auto-creates shelves for Downloads/screenshots) |
+
 ## Screenshots
 
 | Empty Shelf | Stacked Deck View | Expanded Item List |
@@ -76,11 +91,27 @@ chmod +x kdropshelf-*-x86_64.AppImage
 
 ### Nix Flake (`x86_64-linux` & `aarch64-linux`)
 
+Install permanently into your Nix profile:
+
+```bash
+nix profile install github:jacostag/KDropShelf
+```
+
+Update or remove later:
+
+```bash
+nix profile upgrade KDropShelf
+nix profile remove KDropShelf
+```
+
+Or run once / enter a development shell without installing:
+
 ```bash
 nix run github:jacostag/KDropShelf
-# or enter a development shell:
 nix develop github:jacostag/KDropShelf
 ```
+
+Pin a specific release tag with `github:jacostag/KDropShelf/v0.3.0`.
 
 ### Arch Linux / AUR
 
