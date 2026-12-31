@@ -2,6 +2,12 @@
 
 All notable changes to **KDropShelf** are documented in this file.
 
+## [v0.4.1] - 2026-12-31
+
+- **Window-teardown stability fix**: Fixed a subtle undefined-behavior bug when closing shelf windows where visibility signals could access a tearing-down window.
+- **AppStream metadata & synced addon versions**: Added `org.kde.kdropshelf.metainfo.xml` for better Linux software center integration and synced the Plasma 6 panel widget and KWin 6 cursor-shake script metadata versions with the app release.
+- **Hardened & streamlined Linux releases**: Release packages now run automated container install verification (`pacman`, `apt`, `dnf`), drop the duplicate `.tar.gz` archive, and include expanded CLI, live D-Bus IPC, tray, thumbnail, and sanitizer test coverage.
+
 ## [v0.4.0] - 2026-12-29
 
 - **Expanded IPC & CLI controls**: Added a new Session D-Bus `/Control` (`org.kde.kdropshelf.Control`) interface with multi-shelf targeting, item listing/removal/undo, pinning, trigger pause, and `ReloadConfig()`, while keeping `/Shelf` unchanged for backwards compatibility.
@@ -94,6 +100,7 @@ All notable changes to **KDropShelf** are documented in this file.
 - Three summoning triggers (`Meta+Shift+D`, KWin 6 cursor-shake, `LayerShellQt` screen-edge hot-strip) plus Plasma system tray, CLI, D-Bus service, and Dolphin *"Send to KDropShelf"* service menu.
 - Quick Actions: native Wayland `QDrag`, async `.tar.zst` / `.zip` Quick Archive, Copy Paths (`newline` / `quoted` / `uri`), Paste from Clipboard, and KDE Connect sharing.
 
+[v0.4.1]: https://github.com/jacostag/KDropShelf/compare/v0.4.0...v0.4.1
 [v0.4.0]: https://github.com/jacostag/KDropShelf/compare/v0.3.0...v0.4.0
 [v0.3.0]: https://github.com/jacostag/KDropShelf/compare/v0.2.0...v0.3.0
 [v0.2.0]: https://github.com/jacostag/KDropShelf/compare/v0.1.5...v0.2.0
