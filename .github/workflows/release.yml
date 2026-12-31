@@ -124,7 +124,9 @@ jobs:
           mkdir -p /home/builder/repo /home/builder/pkgbin /home/builder/pkgsrc /home/builder/.ccache \
             out/aur-kdropshelf out/aur-kdropshelf-bin
 
-          git archive HEAD | tar -x -C /home/builder/repo
+          tar --exclude='./build' --exclude='./out' --exclude='./stage' --exclude='./bundle' \
+            --exclude='./.ccache' --exclude='./.appimage-tools' --exclude='./.git' \
+            -cf - . | tar -x -C /home/builder/repo
           if [ -d "${CCACHE_DIR}" ]; then
             cp -a "${CCACHE_DIR}/." /home/builder/.ccache/
           fi
