@@ -13,7 +13,7 @@ fi
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 APPDIR="${PWD}/AppDir"
-TOOLS_DIR="${PWD}/appimage-tools"
+TOOLS_DIR="${APPIMAGE_TOOLS_DIR:-${PWD}/appimage-tools}"
 
 rm -rf "${APPDIR}"
 mkdir -p "${APPDIR}" "${OUT_DIR}" "${TOOLS_DIR}"

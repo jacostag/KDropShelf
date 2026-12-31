@@ -384,10 +384,10 @@ void ShelfController::wireShelfWindow(ShelfSlot *slot, QQuickWindow *window) {
   window->setPersistentGraphics(false);
   const int shelfId = slot->id;
 
-  connect(window, &QWindow::visibleChanged, this, [this, shelfId]() {
+  connect(window, &QWindow::visibleChanged, this, [this, shelfId](bool visible) {
     Q_EMIT shelfVisibleChanged();
     if (ShelfSlot *s = findShelf(shelfId)) {
-      if (s->window && s->window->isVisible()) {
+      if (visible && s->window) {
         updateBlurMaskFor(s);
       } else {
         scheduleQmlMemoryTrim();

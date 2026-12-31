@@ -17,6 +17,7 @@ cp -a "@STAGE_DIR@/usr" %{buildroot}/
 /usr/bin/kdropshelf
 /usr/lib/systemd/user/kdropshelf.service
 /usr/share/applications/org.kde.kdropshelf.desktop
+/usr/share/metainfo/org.kde.kdropshelf.metainfo.xml
 /usr/share/kio/servicemenus/kdropshelf-servicemenu.desktop
 /usr/share/kwin/scripts/kdropshelf-shake
 /usr/share/plasma/plasmoids/org.kde.kdropshelf.applet

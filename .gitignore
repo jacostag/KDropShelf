@@ -8,7 +8,10 @@ CMakeCache.txt
 *.moc
 *.user
 .cache/
+.ccache/
+.appimage-tools/
 .clangd/
+graphify-out/
 compile_commands.json
 packaging/pkg/
 packaging/src/

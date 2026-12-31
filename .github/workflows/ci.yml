@@ -3,6 +3,8 @@ name: CI Build & Tests
 on:
   pull_request:
   push:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
@@ -16,12 +18,65 @@ jobs:
   lint:
     name: Lint Workflows, Scripts & Manifests
     runs-on: ubuntu-latest
+    outputs:
+      code_changed: ${{ steps.changes.outputs.code_changed }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Detect whether build/code files changed
+        id: changes
+        shell: bash
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+            echo "code_changed=true" >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+
+          BASE=""
+          if [ "${GITHUB_EVENT_NAME}" = "pull_request" ] && [ -n "${PR_BASE_SHA}" ]; then
+            BASE="${PR_BASE_SHA}"
+          elif [ -n "${PUSH_BEFORE_SHA}" ] \
+            && [ "${PUSH_BEFORE_SHA}" != "0000000000000000000000000000000000000000" ] \
+            && git cat-file -e "${PUSH_BEFORE_SHA}^{commit}" 2>/dev/null; then
+            BASE="${PUSH_BEFORE_SHA}"
+          fi
+
+          if [ -z "${BASE}" ]; then
+            echo "code_changed=true" >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+
+          CHANGED="$(git diff --name-only "${BASE}...HEAD")"
+          if [ -z "${CHANGED}" ]; then
+            echo "code_changed=false" >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+
+          CODE_CHANGED=false
+          while IFS= read -r file; do
+            case "${file}" in
+              *.md|docs/*|assets/screenshots/*|.github/ISSUE_TEMPLATE/*|openspec/*) ;;
+              *) CODE_CHANGED=true; break ;;
+            esac
+          done <<< "${CHANGED}"
+          echo "code_changed=${CODE_CHANGED}" >> "${GITHUB_OUTPUT}"
 
       - name: Lint GitHub Actions workflows (actionlint)
+        shell: bash
         run: |
-          bash <(curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash)
+          set -euo pipefail
+          VER="1.7.12"
+          TAR="actionlint_${VER}_linux_amd64.tar.gz"
+          curl -fsSL -o "${TAR}" "https://github.com/rhysd/actionlint/releases/download/v${VER}/${TAR}"
+          curl -fsSL -o checksums.txt "https://github.com/rhysd/actionlint/releases/download/v${VER}/actionlint_${VER}_checksums.txt"
+          grep " ${TAR}$" checksums.txt | sha256sum -c -
+          tar -xzf "${TAR}" actionlint
           ./actionlint
 
       - name: Lint shell scripts (shellcheck)
@@ -32,45 +87,125 @@ jobs:
             packaging/bundle/*.sh \
             packaging/appimage/*.sh
 
-      - name: Validate YAML manifests (Flatpak, Snap, GitHub config)
+      - name: Check version parity across manifests
+        run: ./scripts/check-version.sh
+
+      - name: Validate YAML manifests and KWin JS syntax
         run: |
           python3 -c '
           import glob, yaml
           paths = (
               glob.glob(".github/**/*.yml", recursive=True)
-              + ["packaging/flatpak/org.kde.kdropshelf.yml", "packaging/snap/snapcraft.yaml"]
+              + [
+                  "packaging/experimental/flatpak/org.kde.kdropshelf.yml",
+                  "packaging/experimental/snap/snapcraft.yaml",
+              ]
           )
           for p in sorted(paths):
               with open(p, encoding="utf-8") as f:
                   yaml.safe_load(f)
               print("OK:", p)
           '
+          node --check kwin/kdropshelf-shake/contents/code/main.js
 
   build-and-test:
     name: Build, Unit Tests & QML Smoke Test (Arch Linux)
+    needs: lint
+    if: needs.lint.outputs.code_changed == 'true'
     runs-on: ubuntu-latest
     container:
       image: archlinux:latest
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 256M
     steps:
       - uses: actions/checkout@v7
+
+      - uses: actions/cache@v5
+        with:
+          path: .ccache
+          key: ccache-ci-arch-${{ hashFiles('CMakeLists.txt', 'src/*.h', 'tests/CMakeLists.txt') }}
+          restore-keys: ccache-ci-arch-
 
       - name: Install build and QML runtime dependencies
         run: |
           pacman -Syu --noconfirm --needed \
-            base-devel cmake ninja extra-cmake-modules \
+            base-devel cmake ninja extra-cmake-modules ccache mold dbus appstream \
             qt6-base qt6-declarative layer-shell-qt \
             kglobalaccel ki18n kcoreaddons kguiaddons kconfig \
             kwindowsystem kstatusnotifieritem kirigami \
             qqc2-desktop-style tar zstd zip
 
-      - name: Configure and build
+      - name: Configure and build (no LTO, cached)
         run: |
+          ccache -z
           cmake -B build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
+            -DKDROPSHELF_ENABLE_LTO=OFF \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_EXE_LINKER_FLAGS="-fuse-ld=mold" \
             -DCMAKE_INSTALL_PREFIX=/usr \
             -DBUILD_TESTING=ON
           cmake --build build
+          ccache -s
 
-      - name: Run unit tests & offscreen QML smoke test (ctest)
+      - name: Lint QML files (qmllint)
+        shell: bash
         run: |
-          ctest --test-dir build --output-on-failure
+          set -euo pipefail
+          QMLLINT="$(command -v qmllint || echo /usr/lib/qt6/bin/qmllint)"
+          "${QMLLINT}" -I build src/qml/*.qml plasmoid/org.kde.kdropshelf.applet/contents/ui/main.qml
+
+      - name: Validate AppStream metadata
+        run: appstreamcli validate --pedantic --no-net packaging/org.kde.kdropshelf.metainfo.xml
+
+      - name: Run unit tests, live D-Bus CLI tests & QML smoke test (ctest)
+        run: ctest --test-dir build --output-on-failure
+
+  sanitizers:
+    name: Unit Tests with ASan & UBSan (Arch Linux)
+    needs: lint
+    if: needs.lint.outputs.code_changed == 'true'
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:latest
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 256M
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/cache@v5
+        with:
+          path: .ccache
+          key: ccache-ci-asan-${{ hashFiles('CMakeLists.txt', 'src/*.h', 'tests/CMakeLists.txt') }}
+          restore-keys: ccache-ci-asan-
+
+      - name: Install build and test dependencies
+        run: |
+          pacman -Syu --noconfirm --needed \
+            base-devel cmake ninja extra-cmake-modules ccache mold dbus \
+            qt6-base qt6-declarative layer-shell-qt \
+            kglobalaccel ki18n kcoreaddons kguiaddons kconfig \
+            kwindowsystem kstatusnotifieritem kirigami \
+            qqc2-desktop-style tar zstd zip
+
+      - name: Configure and build with ASan & UBSan
+        run: |
+          ccache -z
+          cmake -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DKDROPSHELF_ENABLE_LTO=OFF \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer" \
+            -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined -fuse-ld=mold" \
+            -DCMAKE_INSTALL_PREFIX=/usr \
+            -DBUILD_TESTING=ON
+          cmake --build build
+          ccache -s
+
+      - name: Run sanitized unit tests (ctest)
+        env:
+          ASAN_OPTIONS: detect_leaks=0:halt_on_error=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: ctest --test-dir build --output-on-failure -E 'test_qml_smoke|appstreamtest'

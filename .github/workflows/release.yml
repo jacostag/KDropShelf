@@ -5,9 +5,14 @@ on:
     tags:
       - "v*.*.*"
   workflow_dispatch:
+    inputs:
+      rebuild_existing:
+        description: Allow rebuilding and replacing assets on an already-published release
+        type: boolean
+        default: false
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-packages
@@ -23,7 +28,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - id: ver
+        shell: bash
         run: |
+          set -euo pipefail
+          ./scripts/check-version.sh --require-changelog
           VERSION=$(sed -n 's/^project(KDropShelf VERSION \([0-9][0-9.]*\).*/\1/p' CMakeLists.txt | head -n1)
           if [ -z "${VERSION}" ]; then
             echo "Failed to extract version from CMakeLists.txt" >&2
@@ -34,122 +42,103 @@ jobs:
             echo "Tag ${GITHUB_REF_NAME} does not match CMakeLists.txt version ${TAG}" >&2
             exit 1
           fi
-          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
-          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "${GITHUB_OUTPUT}"
+          echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
 
-  test:
-    name: Unit Tests & QML Smoke Test (Arch Linux)
+  arch:
+    name: Arch Linux, Tarball, AUR & AppImage (Build, Test & Package)
     needs: meta
     runs-on: ubuntu-latest
     container:
       image: archlinux:latest
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 256M
+      APPIMAGE_TOOLS_DIR: ${{ github.workspace }}/.appimage-tools
     steps:
       - uses: actions/checkout@v7
 
-      - name: Install build and test dependencies
+      - uses: actions/cache@v5
+        with:
+          path: .ccache
+          key: ccache-release-arch-${{ hashFiles('CMakeLists.txt', 'src/*.h') }}
+          restore-keys: ccache-release-arch-
+
+      - uses: actions/cache@v5
+        with:
+          path: .appimage-tools
+          key: appimage-tools-v1
+
+      - name: Install build, test and packaging dependencies
         run: |
           pacman -Syu --noconfirm --needed \
-            base-devel cmake ninja extra-cmake-modules \
+            base-devel cmake ninja extra-cmake-modules ccache mold dbus appstream \
+            pacman-contrib fakeroot curl file binutils \
             qt6-base qt6-declarative layer-shell-qt \
             kglobalaccel ki18n kcoreaddons kguiaddons kconfig \
             kwindowsystem kstatusnotifieritem kirigami \
             qqc2-desktop-style tar zstd zip
 
-      - name: Build and run tests (ctest)
+      - name: Configure, build Release binary and run tests
+        shell: bash
         run: |
+          set -euo pipefail
+          ccache -z
           cmake -B build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DCMAKE_INSTALL_PREFIX=/usr \
             -DBUILD_TESTING=ON
           cmake --build build
+          ccache -s
+          QMLLINT="$(command -v qmllint || echo /usr/lib/qt6/bin/qmllint)"
+          "${QMLLINT}" -I build src/qml/*.qml plasmoid/org.kde.kdropshelf.applet/contents/ui/main.qml
+          appstreamcli validate --pedantic --no-net packaging/org.kde.kdropshelf.metainfo.xml
           ctest --test-dir build --output-on-failure
 
-  arch:
-    name: Arch Linux & Tarballs (.pkg.tar.zst, -bin.tar.gz, .tar.gz)
-    needs: [meta, test]
-    runs-on: ubuntu-latest
-    container:
-      image: archlinux:latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Install build dependencies
-        run: |
-          pacman -Syu --noconfirm --needed \
-            base-devel cmake ninja extra-cmake-modules \
-            qt6-base qt6-declarative layer-shell-qt \
-            kglobalaccel ki18n kcoreaddons kguiaddons kconfig \
-            kwindowsystem kstatusnotifieritem kirigami \
-            qqc2-desktop-style tar zstd zip
-
-      - name: Configure and build clean Release binary
-        run: |
-          cmake -B build -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_INSTALL_PREFIX=/usr \
-            -DBUILD_TESTING=OFF
-          cmake --build build
-
-      - name: Create Precompiled Binary Bundle and Universal Tarball
+      - name: Create Precompiled Binary Bundle (.tar.gz)
+        shell: bash
         env:
           VERSION: ${{ needs.meta.outputs.version }}
         run: |
+          set -euo pipefail
           mkdir -p out stage
           DESTDIR="${PWD}/stage" cmake --install build --strip
           ./packaging/verify-binary.sh "${PWD}/stage/usr/bin/kdropshelf"
 
-          for bundle_name in "kdropshelf-${VERSION}-linux-x86_64-bin" "kdropshelf-${VERSION}-linux-x86_64"; do
-            bundle_dir="${PWD}/bundle/${bundle_name}"
-            mkdir -p "${bundle_dir}"
-            cp -a "${PWD}/stage/usr" "${bundle_dir}/"
-            install -m 755 packaging/bundle/install.sh packaging/bundle/uninstall.sh "${bundle_dir}/"
-            tar -C "${PWD}/bundle" -czf "out/${bundle_name}.tar.gz" "${bundle_name}"
-          done
+          bundle_name="kdropshelf-${VERSION}-linux-x86_64-bin"
+          bundle_dir="${PWD}/bundle/${bundle_name}"
+          mkdir -p "${bundle_dir}"
+          cp -a "${PWD}/stage/usr" "${bundle_dir}/"
+          install -m 755 packaging/bundle/install.sh packaging/bundle/uninstall.sh "${bundle_dir}/"
+          tar -C "${PWD}/bundle" -czf "out/${bundle_name}.tar.gz" "${bundle_name}"
 
-      - name: Build Arch .pkg.tar.zst
-        run: |
-          useradd -m builder
-          cp -a "${PWD}" /home/builder/repo
-          chown -R builder:builder /home/builder/repo
-          su - builder -c "cd /home/builder/repo/packaging && makepkg -f --noconfirm"
-          ./packaging/verify-binary.sh "/home/builder/repo/packaging/pkg/kdropshelf/usr/bin/kdropshelf"
-          cp /home/builder/repo/packaging/kdropshelf-[0-9]*.pkg.tar.zst out/
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: pkg-arch
-          path: out/*
-          if-no-files-found: error
-
-  arch-bin:
-    name: Arch Linux (-bin) & AUR PKGBUILDs (.SRCINFO)
-    needs: [meta, arch]
-    runs-on: ubuntu-latest
-    container:
-      image: archlinux:latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/download-artifact@v8
-        with:
-          name: pkg-arch
-          path: artifacts
-
-      - name: Build kdropshelf-bin package and generate AUR PKGBUILDs
+      - name: Build Arch packages (.pkg.tar.zst, -bin) & AUR PKGBUILDs (.SRCINFO)
+        shell: bash
         env:
           VERSION: ${{ needs.meta.outputs.version }}
           TAG: ${{ needs.meta.outputs.tag }}
         run: |
-          pacman -Syu --noconfirm --needed pacman-contrib binutils fakeroot curl
+          set -euo pipefail
           useradd -m builder
-          mkdir -p /home/builder/pkgbin /home/builder/pkgsrc out/aur-kdropshelf out/aur-kdropshelf-bin
+          mkdir -p /home/builder/repo /home/builder/pkgbin /home/builder/pkgsrc /home/builder/.ccache \
+            out/aur-kdropshelf out/aur-kdropshelf-bin
 
-          BIN_TAR="artifacts/kdropshelf-${VERSION}-linux-x86_64-bin.tar.gz"
-          BIN_SHA=$(sha256sum "${BIN_TAR}" | awk '{print $1}')
+          git archive HEAD | tar -x -C /home/builder/repo
+          if [ -d "${CCACHE_DIR}" ]; then
+            cp -a "${CCACHE_DIR}/." /home/builder/.ccache/
+          fi
+          chown -R builder:builder /home/builder/repo /home/builder/.ccache
+
+          su - builder -c "CCACHE_DIR=/home/builder/.ccache CMAKE_CXX_COMPILER_LAUNCHER=ccache bash -c 'cd /home/builder/repo/packaging && makepkg -f --noconfirm'"
+          ./packaging/verify-binary.sh "/home/builder/repo/packaging/pkg/kdropshelf/usr/bin/kdropshelf"
+          cp /home/builder/repo/packaging/kdropshelf-[0-9]*.pkg.tar.zst out/
+
+          BIN_TAR="out/kdropshelf-${VERSION}-linux-x86_64-bin.tar.gz"
+          BIN_SHA="$(sha256sum "${BIN_TAR}" | awk '{print $1}')"
           cp "${BIN_TAR}" /home/builder/pkgbin/
           sed -e "s/@VERSION@/${VERSION}/g" -e "s/@SHA256@/${BIN_SHA}/g" \
             packaging/aur/PKGBUILD.bin.in > /home/builder/pkgbin/PKGBUILD
-
           chown -R builder:builder /home/builder/pkgbin
           su - builder -c "cd /home/builder/pkgbin && makepkg -fd --noconfirm"
           su - builder -c "cd /home/builder/pkgbin && makepkg --printsrcinfo > .SRCINFO"
@@ -157,8 +146,8 @@ jobs:
           cp /home/builder/pkgbin/PKGBUILD /home/builder/pkgbin/.SRCINFO out/aur-kdropshelf-bin/
 
           SRC_SHA="SKIP"
-          if curl -fsSL -o /tmp/src.tar.gz "https://github.com/${{ github.repository }}/archive/refs/tags/${TAG}.tar.gz"; then
-            SRC_SHA=$(sha256sum /tmp/src.tar.gz | awk '{print $1}')
+          if curl -fsSL -o /tmp/src.tar.gz "https://github.com/${GITHUB_REPOSITORY}/archive/refs/tags/${TAG}.tar.gz"; then
+            SRC_SHA="$(sha256sum /tmp/src.tar.gz | awk '{print $1}')"
           fi
           sed -e "s/@VERSION@/${VERSION}/g" -e "s/@SHA256@/${SRC_SHA}/g" \
             packaging/aur/PKGBUILD.src.in > /home/builder/pkgsrc/PKGBUILD
@@ -166,10 +155,33 @@ jobs:
           su - builder -c "cd /home/builder/pkgsrc && makepkg --printsrcinfo > .SRCINFO"
           cp /home/builder/pkgsrc/PKGBUILD /home/builder/pkgsrc/.SRCINFO out/aur-kdropshelf/
 
+      - name: Bundle AppImage (x86_64)
+        shell: bash
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          ./packaging/appimage/build-appimage.sh "${VERSION}" build out
+
+      - name: Smoke-test Arch package installation
+        shell: bash
+        run: |
+          set -euo pipefail
+          pacman -U --noconfirm out/kdropshelf-[0-9]*.pkg.tar.zst
+          QT_QPA_PLATFORM=offscreen kdropshelf --version
+          LDD_OUT="$(ldd /usr/bin/kdropshelf)"
+          if grep -q 'not found' <<< "${LDD_OUT}"; then
+            echo "${LDD_OUT}" >&2
+            exit 1
+          fi
+
       - uses: actions/upload-artifact@v7
         with:
-          name: pkg-arch-bin
-          path: out/*.pkg.tar.zst
+          name: pkg-arch
+          path: |
+            out/*.pkg.tar.zst
+            out/*.tar.gz
+            out/*.AppImage
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v7
@@ -180,19 +192,107 @@ jobs:
             out/aur-kdropshelf-bin
           if-no-files-found: error
 
+  deb:
+    name: ${{ matrix.name }} DEB (.deb)
+    needs: meta
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Debian Trixie
+            image: debian:trixie
+            slug: debian-trixie
+          - name: Ubuntu 25.04
+            image: ubuntu:25.04
+            slug: ubuntu-25.04
+    container:
+      image: ${{ matrix.image }}
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 256M
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/cache@v5
+        with:
+          path: .ccache
+          key: ccache-release-${{ matrix.slug }}-${{ hashFiles('CMakeLists.txt', 'src/*.h') }}
+          restore-keys: ccache-release-${{ matrix.slug }}-
+
+      - name: Install build dependencies
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build extra-cmake-modules ccache file \
+            qt6-base-dev qt6-declarative-dev \
+            liblayershellqtinterface-dev libkf6globalaccel-dev \
+            libkf6i18n-dev libkf6coreaddons-dev libkf6guiaddons-dev libkf6config-dev \
+            libkf6windowsystem-dev libkf6statusnotifieritem-dev \
+            libkirigami-dev dpkg-dev tar zstd zip
+
+      - name: Configure and build clean Release binary
+        run: |
+          ccache -z
+          cmake -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_INSTALL_PREFIX=/usr \
+            -DBUILD_TESTING=OFF
+          cmake --build build
+          ccache -s
+
+      - name: Build & install-test DEB package
+        shell: bash
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+          SLUG: ${{ matrix.slug }}
+        run: |
+          set -euo pipefail
+          mkdir -p out pkgdeb/DEBIAN
+          DESTDIR="${PWD}/pkgdeb" cmake --install build --strip
+          ./packaging/verify-binary.sh "${PWD}/pkgdeb/usr/bin/kdropshelf"
+
+          sed "s/@VERSION@/${VERSION}/g" packaging/deb/control.in > pkgdeb/DEBIAN/control
+          DEB_FILE="out/kdropshelf-${VERSION}-${SLUG}-amd64.deb"
+          dpkg-deb --build --root-owner-group pkgdeb "${DEB_FILE}"
+
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "./${DEB_FILE}"
+          QT_QPA_PLATFORM=offscreen kdropshelf --version
+          LDD_OUT="$(ldd /usr/bin/kdropshelf)"
+          if grep -q 'not found' <<< "${LDD_OUT}"; then
+            echo "${LDD_OUT}" >&2
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pkg-${{ matrix.slug }}
+          path: out/*.deb
+          if-no-files-found: error
+
   fedora:
     name: Fedora RPM (.rpm)
-    needs: [meta, test]
+    needs: meta
     runs-on: ubuntu-latest
     container:
       image: fedora:latest
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 256M
     steps:
       - uses: actions/checkout@v7
+
+      - uses: actions/cache@v5
+        with:
+          path: .ccache
+          key: ccache-release-fedora-${{ hashFiles('CMakeLists.txt', 'src/*.h') }}
+          restore-keys: ccache-release-fedora-
 
       - name: Install build dependencies
         run: |
           dnf install -y \
-            gcc-c++ cmake ninja-build extra-cmake-modules rpm-build \
+            gcc-c++ cmake ninja-build extra-cmake-modules ccache rpm-build \
             file binutils \
             qt6-qtbase-devel qt6-qtdeclarative-devel layer-shell-qt-devel \
             kf6-kglobalaccel-devel kf6-ki18n-devel kf6-kcoreaddons-devel \
@@ -202,16 +302,21 @@ jobs:
 
       - name: Configure and build clean Release binary
         run: |
+          ccache -z
           cmake -B build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DCMAKE_INSTALL_PREFIX=/usr \
             -DBUILD_TESTING=OFF
           cmake --build build
+          ccache -s
 
-      - name: Build RPM package
+      - name: Build & install-test RPM package
+        shell: bash
         env:
           VERSION: ${{ needs.meta.outputs.version }}
         run: |
+          set -euo pipefail
           mkdir -p out rpmbuild/{BUILD,RPMS,SOURCES,SPECS,SRPMS} stage
           DESTDIR="${PWD}/stage" cmake --install build --strip
           ./packaging/verify-binary.sh "${PWD}/stage/usr/bin/kdropshelf"
@@ -221,141 +326,26 @@ jobs:
           rpmbuild --define "_topdir ${PWD}/rpmbuild" -bb rpmbuild/SPECS/kdropshelf.spec
           cp rpmbuild/RPMS/x86_64/kdropshelf-*.rpm out/
 
+          dnf install -y ./out/kdropshelf-*.rpm
+          QT_QPA_PLATFORM=offscreen kdropshelf --version
+          LDD_OUT="$(ldd /usr/bin/kdropshelf)"
+          if grep -q 'not found' <<< "${LDD_OUT}"; then
+            echo "${LDD_OUT}" >&2
+            exit 1
+          fi
+
       - uses: actions/upload-artifact@v7
         with:
           name: pkg-fedora
-          path: out/*
-          if-no-files-found: error
-
-  debian:
-    name: Debian Trixie DEB (.deb)
-    needs: [meta, test]
-    runs-on: ubuntu-latest
-    container:
-      image: debian:trixie
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Install build dependencies
-        run: |
-          apt-get update
-          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            build-essential cmake ninja-build extra-cmake-modules file \
-            qt6-base-dev qt6-declarative-dev \
-            liblayershellqtinterface-dev libkf6globalaccel-dev \
-            libkf6i18n-dev libkf6coreaddons-dev libkf6guiaddons-dev libkf6config-dev \
-            libkf6windowsystem-dev libkf6statusnotifieritem-dev \
-            libkirigami-dev dpkg-dev tar zstd zip
-
-      - name: Configure and build clean Release binary
-        run: |
-          cmake -B build -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_INSTALL_PREFIX=/usr \
-            -DBUILD_TESTING=OFF
-          cmake --build build
-
-      - name: Build Debian Trixie DEB package
-        env:
-          VERSION: ${{ needs.meta.outputs.version }}
-        run: |
-          mkdir -p out pkgdeb/DEBIAN
-          DESTDIR="${PWD}/pkgdeb" cmake --install build --strip
-          ./packaging/verify-binary.sh "${PWD}/pkgdeb/usr/bin/kdropshelf"
-
-          sed "s/@VERSION@/${VERSION}/g" packaging/deb/control.in > pkgdeb/DEBIAN/control
-          dpkg-deb --build --root-owner-group pkgdeb "out/kdropshelf-${VERSION}-debian-trixie-amd64.deb"
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: pkg-debian
-          path: out/*
-          if-no-files-found: error
-
-  ubuntu:
-    name: Ubuntu 25.04 DEB (.deb)
-    needs: [meta, test]
-    runs-on: ubuntu-latest
-    container:
-      image: ubuntu:25.04
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Install build dependencies
-        run: |
-          apt-get update
-          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            build-essential cmake ninja-build extra-cmake-modules file \
-            qt6-base-dev qt6-declarative-dev \
-            liblayershellqtinterface-dev libkf6globalaccel-dev \
-            libkf6i18n-dev libkf6coreaddons-dev libkf6guiaddons-dev libkf6config-dev \
-            libkf6windowsystem-dev libkf6statusnotifieritem-dev \
-            libkirigami-dev dpkg-dev tar zstd zip
-
-      - name: Configure and build clean Release binary
-        run: |
-          cmake -B build -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_INSTALL_PREFIX=/usr \
-            -DBUILD_TESTING=OFF
-          cmake --build build
-
-      - name: Build Ubuntu 25.04 DEB package
-        env:
-          VERSION: ${{ needs.meta.outputs.version }}
-        run: |
-          mkdir -p out pkgdeb/DEBIAN
-          DESTDIR="${PWD}/pkgdeb" cmake --install build --strip
-          ./packaging/verify-binary.sh "${PWD}/pkgdeb/usr/bin/kdropshelf"
-
-          sed "s/@VERSION@/${VERSION}/g" packaging/deb/control.in > pkgdeb/DEBIAN/control
-          dpkg-deb --build --root-owner-group pkgdeb "out/kdropshelf-${VERSION}-ubuntu-25.04-amd64.deb"
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: pkg-ubuntu
-          path: out/*
-          if-no-files-found: error
-
-  appimage:
-    name: AppImage (x86_64)
-    needs: [meta, test]
-    runs-on: ubuntu-latest
-    container:
-      image: archlinux:latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Install build and AppImage dependencies
-        run: |
-          pacman -Syu --noconfirm --needed \
-            base-devel cmake ninja extra-cmake-modules curl file binutils \
-            qt6-base qt6-declarative layer-shell-qt \
-            kglobalaccel ki18n kcoreaddons kguiaddons kconfig \
-            kwindowsystem kstatusnotifieritem kirigami \
-            qqc2-desktop-style tar zstd zip
-
-      - name: Configure, build and bundle AppImage
-        env:
-          VERSION: ${{ needs.meta.outputs.version }}
-        run: |
-          cmake -B build -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_INSTALL_PREFIX=/usr \
-            -DBUILD_TESTING=OFF
-          cmake --build build
-          ./packaging/appimage/build-appimage.sh "${VERSION}" build out
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: pkg-appimage
-          path: out/*.AppImage
+          path: out/*.rpm
           if-no-files-found: error
 
   release:
     name: Publish GitHub Release
-    needs: [meta, arch, arch-bin, fedora, debian, ubuntu, appimage]
+    needs: [meta, arch, deb, fedora]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v7
 
@@ -371,44 +361,47 @@ jobs:
           path: aur-pkgbuilds
 
       - name: Package AUR PKGBUILD bundles & generate checksums
+        shell: bash
         env:
           VERSION: ${{ needs.meta.outputs.version }}
         run: |
+          set -euo pipefail
           tar -C aur-pkgbuilds -czf "release-packages/kdropshelf-${VERSION}-aur-pkgbuilds.tar.gz" \
             aur-kdropshelf aur-kdropshelf-bin
           (cd release-packages && sha256sum -- * > /tmp/SHA256SUMS.txt && mv /tmp/SHA256SUMS.txt SHA256SUMS.txt)
           ls -lh release-packages
 
       - name: Publish single versioned Latest release
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.meta.outputs.tag }}
           VERSION: ${{ needs.meta.outputs.version }}
+          REBUILD_EXISTING: ${{ inputs.rebuild_existing || false }}
         run: |
           set -euo pipefail
-          CHANGELOG_SECTION=""
-          if [ -f CHANGELOG.md ]; then
-            CHANGELOG_SECTION=$(awk -v ver="${TAG}" '
-              $0 ~ "^## \\[" ver "\\]" { found=1; next }
-              found && /^## \[/ { exit }
-              found { print }
-            ' CHANGELOG.md)
+          CHANGELOG_SECTION="$(awk -v ver="${TAG}" '
+            $0 ~ "^## \\[" ver "\\]" { found=1; next }
+            found && /^## \[/ { exit }
+            found { print }
+          ' CHANGELOG.md)"
+
+          if [ -z "${CHANGELOG_SECTION}" ]; then
+            echo "Missing CHANGELOG.md section for ${TAG}" >&2
+            exit 1
           fi
 
           {
             echo "Precompiled Linux release packages for **KDropShelf ${TAG}** (KDE Plasma 6 Wayland Floating Staging Shelf)."
-            if [ -n "${CHANGELOG_SECTION}" ]; then
-              echo ""
-              echo "### What's Changed"
-              echo "${CHANGELOG_SECTION}"
-            fi
+            echo ""
+            echo "### What's Changed"
+            echo "${CHANGELOG_SECTION}"
             cat <<EOF
 
           ### Included Precompiled Packages (No Build Required)
           - **AppImage**: \`kdropshelf-${VERSION}-x86_64.AppImage\`
           - **Precompiled Binary Bundle**: \`kdropshelf-${VERSION}-linux-x86_64-bin.tar.gz\`
-          - **Universal Tarball**: \`kdropshelf-${VERSION}-linux-x86_64.tar.gz\`
           - **Arch Linux (\`kdropshelf\` & \`kdropshelf-bin\`)**: \`*.pkg.tar.zst\`
           - **AUR PKGBUILDs + \`.SRCINFO\`**: \`kdropshelf-${VERSION}-aur-pkgbuilds.tar.gz\`
           - **Fedora**: \`*.rpm\`
@@ -420,7 +413,12 @@ jobs:
           } > release-notes.md
 
           if gh release view "${TAG}" >/dev/null 2>&1; then
-            EXISTING=$(gh release view "${TAG}" --json assets --jq '.assets[].name')
+            IS_DRAFT="$(gh release view "${TAG}" --json isDraft --jq '.isDraft')"
+            if [ "${IS_DRAFT}" != "true" ] && [ "${REBUILD_EXISTING}" != "true" ]; then
+              echo "Release ${TAG} is already published and immutable. Bump VERSION or re-run workflow_dispatch with rebuild_existing=true." >&2
+              exit 1
+            fi
+            EXISTING="$(gh release view "${TAG}" --json assets --jq '.assets[].name')"
             for asset in ${EXISTING}; do
               if [ ! -f "release-packages/${asset}" ]; then
                 gh release delete-asset "${TAG}" "${asset}" --yes
@@ -443,7 +441,7 @@ jobs:
 
   aur-publish:
     name: Publish to AUR (Optional)
-    needs: [meta, arch-bin, release]
+    needs: [meta, arch, release]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v8
@@ -452,6 +450,7 @@ jobs:
           path: aur-pkgbuilds
 
       - name: Push PKGBUILDs to AUR if AUR_SSH_PRIVATE_KEY is configured
+        shell: bash
         env:
           AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
           VERSION: ${{ needs.meta.outputs.version }}
