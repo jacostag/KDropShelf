@@ -43,8 +43,10 @@ qt_standard_project_setup(REQUIRES 6.7)
 add_library(kdropshelf_core STATIC
   src/AppSettings.h
   src/AppSettings.cpp
+  src/AppSettingsPlatform.cpp
   src/ShelfModel.h
   src/ShelfModel.cpp
+  src/ShelfModelDrag.cpp
   src/ThumbnailImageProvider.h
   src/ThumbnailImageProvider.cpp
   src/QrCode.h
@@ -53,8 +55,12 @@ add_library(kdropshelf_core STATIC
   src/LanShareServer.cpp
   src/ActionEngine.h
   src/ActionEngine.cpp
+  src/ActionEngineImages.cpp
+  src/ActionEngineClipboard.cpp
+  src/ActionEngineCustom.cpp
   src/ShelfController.h
   src/ShelfController.cpp
+  src/ShelfControllerSession.cpp
   src/DBusService.h
   src/DBusService.cpp
   src/CliHandler.h
@@ -100,6 +106,14 @@ qt_add_qml_module(kdropshelf_core
   OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/KDropShelf
   QML_FILES
     src/qml/ShelfWindow.qml
+    src/qml/ShelfHeaderBar.qml
+    src/qml/ShelfDeckView.qml
+    src/qml/ShelfActionBar.qml
+    src/qml/OnboardingCardOverlay.qml
+    src/qml/SnippetEditorOverlay.qml
+    src/qml/BatchRenameOverlay.qml
+    src/qml/LanShareOverlay.qml
+    src/qml/QuickLookOverlay.qml
     src/qml/EdgeTriggerWindow.qml
     src/qml/SettingsWindow.qml
     src/qml/ItemDelegate.qml
