@@ -6,6 +6,7 @@ PREFIX="${PREFIX:-/usr/local}"
 rm -f "${PREFIX}/bin/kdropshelf" \
   "${PREFIX}/lib/systemd/user/kdropshelf.service" \
   "${PREFIX}/share/applications/org.kde.kdropshelf.desktop" \
+  "${PREFIX}/share/metainfo/org.kde.kdropshelf.metainfo.xml" \
   "${PREFIX}/share/kio/servicemenus/kdropshelf-servicemenu.desktop"
 
 rm -rf "${PREFIX}/share/kwin/scripts/kdropshelf-shake" \

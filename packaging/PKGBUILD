@@ -36,10 +36,15 @@ sha256sums=()
 
 build() {
   local src_root="${startdir}/.."
+  local extra_flags=()
+  if [ -n "${CMAKE_CXX_COMPILER_LAUNCHER:-}" ]; then
+    extra_flags+=(-DCMAKE_CXX_COMPILER_LAUNCHER="${CMAKE_CXX_COMPILER_LAUNCHER}")
+  fi
   cmake -B "${srcdir}/build" -S "${src_root}" -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_INSTALL_PREFIX=/usr \
-    -DBUILD_TESTING=OFF
+    -DBUILD_TESTING=OFF \
+    "${extra_flags[@]}"
   cmake --build "${srcdir}/build"
 }
 

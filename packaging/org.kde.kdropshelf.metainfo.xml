@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>org.kde.kdropshelf</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>KDropShelf</name>
+  <summary>Dropover-style floating drag-and-drop shelf for KDE Plasma 6 Wayland</summary>
+  <description>
+    <p>
+      KDropShelf is a native KDE Plasma 6 Wayland floating staging shelf for dragging,
+      gathering, and acting on files, images, URLs, and text snippets across windows and desktops.
+    </p>
+    <p>
+      Summon shelves via global shortcuts, KWin 6 cursor shake, screen-edge hot-strip,
+      the Plasma 6 panel widget, or CLI/D-Bus IPC controls, then drag items out or run
+      Quick Archive, Copy Paths, Quick Image Actions, LAN QR Share, KDE Connect, or Custom Actions.
+    </p>
+  </description>
+  <launchable type="desktop-id">org.kde.kdropshelf.desktop</launchable>
+  <url type="homepage">https://github.com/jacostag/KDropShelf</url>
+  <url type="bugtracker">https://github.com/jacostag/KDropShelf/issues</url>
+  <url type="vcs-browser">https://github.com/jacostag/KDropShelf</url>
+  <developer id="io.github.jacostag">
+    <name>jacostag</name>
+  </developer>
+  <content_rating type="oars-1.1" />
+  <categories>
+    <category>Utility</category>
+    <category>KDE</category>
+    <category>Qt</category>
+  </categories>
+  <screenshots>
+    <screenshot type="default">
+      <caption>KDropShelf floating staging shelf on KDE Plasma 6</caption>
+      <image>https://raw.githubusercontent.com/jacostag/KDropShelf/main/assets/screenshots/shelf_deck.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Expanded item list with inline quick actions</caption>
+      <image>https://raw.githubusercontent.com/jacostag/KDropShelf/main/assets/screenshots/shelf_list.png</image>
+    </screenshot>
+  </screenshots>
+  <releases>
+    <release version="0.4.0" date="2026-12-29">
+      <description>
+        <p>Added /Control Session D-Bus IPC interface, CLI subcommands, Settings IPC toggle, and version-synced KWin/Plasmoid metadata.</p>
+      </description>
+    </release>
+    <release version="0.3.0" date="2026-12-29">
+      <description>
+        <p>Added per-file JSON custom action support, regex matching, output handling, and an in-settings custom action test runner.</p>
+      </description>
+    </release>
+  </releases>
+</component>

@@ -57,6 +57,8 @@ add_library(kdropshelf_core STATIC
   src/ShelfController.cpp
   src/DBusService.h
   src/DBusService.cpp
+  src/CliHandler.h
+  src/CliHandler.cpp
   src/TrayManager.h
   src/TrayManager.cpp
   src/UpdateChecker.h
@@ -122,8 +124,9 @@ target_link_libraries(kdropshelf PRIVATE
   kdropshelf_core
 )
 
+option(KDROPSHELF_ENABLE_LTO "Enable Link-Time Optimization for Release builds" ON)
 check_ipo_supported(RESULT kdropshelf_ipo_supported OUTPUT kdropshelf_ipo_error)
-if(kdropshelf_ipo_supported)
+if(KDROPSHELF_ENABLE_LTO AND kdropshelf_ipo_supported)
   set_property(TARGET kdropshelf_core kdropshelf PROPERTY INTERPROCEDURAL_OPTIMIZATION_RELEASE TRUE)
 endif()
 
@@ -140,6 +143,9 @@ install(FILES ${CMAKE_CURRENT_BINARY_DIR}/kdropshelf.service
 )
 install(FILES packaging/org.kde.kdropshelf.desktop
   DESTINATION ${KDE_INSTALL_APPDIR}
+)
+install(FILES packaging/org.kde.kdropshelf.metainfo.xml
+  DESTINATION ${KDE_INSTALL_METAINFODIR}
 )
 install(FILES packaging/kdropshelf-servicemenu.desktop
   DESTINATION ${KDE_INSTALL_DATADIR}/kio/servicemenus

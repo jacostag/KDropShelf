@@ -171,7 +171,7 @@ To uninstall later, run `sudo ./uninstall.sh` from the extracted folder.
 
 ### Flatpak & Snap *(Draft / Experimental)*
 
-Experimental manifests are available at [`packaging/flatpak/org.kde.kdropshelf.yml`](packaging/flatpak/org.kde.kdropshelf.yml) and [`packaging/snap/snapcraft.yaml`](packaging/snap/snapcraft.yaml). They are **not** published to Flathub or the Snap Store because sandboxed packages restrict `LayerShellQt`, `KGlobalAccel`, KWin 6 scripts, Dolphin service menus, and Plasma 6 Plasmoids.
+Experimental manifests are available at [`packaging/experimental/flatpak/org.kde.kdropshelf.yml`](packaging/experimental/flatpak/org.kde.kdropshelf.yml) and [`packaging/experimental/snap/snapcraft.yaml`](packaging/experimental/snap/snapcraft.yaml). They are **not** published to Flathub or the Snap Store because sandboxed packages restrict `LayerShellQt`, `KGlobalAccel`, KWin 6 scripts, Dolphin service menus, and Plasma 6 Plasmoids.
 
 <details>
 <summary><strong>Build from Source</strong> (including ARM64 / <code>aarch64</code>)</summary>

@@ -5,7 +5,8 @@ PREFIX="${PREFIX:-/usr/local}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 mkdir -p "${PREFIX}/bin" "${PREFIX}/lib/systemd/user" \
-  "${PREFIX}/share/applications" "${PREFIX}/share/kio/servicemenus" \
+  "${PREFIX}/share/applications" "${PREFIX}/share/metainfo" \
+  "${PREFIX}/share/kio/servicemenus" \
   "${PREFIX}/share/kwin/scripts" "${PREFIX}/share/plasma/plasmoids"
 
 install -m 755 "${SCRIPT_DIR}/usr/bin/kdropshelf" "${PREFIX}/bin/kdropshelf"
@@ -14,6 +15,8 @@ sed "s|/usr/bin/kdropshelf|${PREFIX}/bin/kdropshelf|g" \
   > "${PREFIX}/lib/systemd/user/kdropshelf.service"
 install -m 644 "${SCRIPT_DIR}/usr/share/applications/org.kde.kdropshelf.desktop" \
   "${PREFIX}/share/applications/org.kde.kdropshelf.desktop"
+install -m 644 "${SCRIPT_DIR}/usr/share/metainfo/org.kde.kdropshelf.metainfo.xml" \
+  "${PREFIX}/share/metainfo/org.kde.kdropshelf.metainfo.xml"
 install -m 644 "${SCRIPT_DIR}/usr/share/kio/servicemenus/kdropshelf-servicemenu.desktop" \
   "${PREFIX}/share/kio/servicemenus/kdropshelf-servicemenu.desktop"
 
